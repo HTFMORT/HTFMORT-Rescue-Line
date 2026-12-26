@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""Pretends to be aplay on the Pi. /tmp/spk/st/card = the card exists, /tmp/spk/st/busy = another program has it."""
+import os, sys, time
+S = "/tmp/spk/st/"
+if "-l" in sys.argv:
+    print("**** List of PLAYBACK Hardware Devices ****")
+    print("card 0: vc4hdmi0 [vc4-hdmi-0], device 0: MAI PCM i2s-hifi-0 [MAI PCM i2s-hifi-0]")
+    if os.path.exists(S + "card"):
+        print("card 2: sndrpihifiberry [snd_rpi_hifiberry_dac], device 0: HifiBerry DAC HiFi pcm5102a-hifi-0 [HifiBerry DAC HiFi pcm5102a-hifi-0]")
+    sys.exit(0)
+time.sleep(0.02)
+if os.path.exists(S + "busy"):
+    sys.stderr.write("aplay: main:850: audio open error: Device or resource busy\n"); sys.exit(1)
+f = open(S + f"out_{time.time():.3f}.raw", "wb"); t0 = time.monotonic(); n = 0
+while True:
+    d = sys.stdin.buffer.read1(4096)
+    if not d: break
+    if os.path.exists(S + "dies"):
+        sys.stderr.write("aplay: pcm_write:2178: write error: Input/output error\n"); sys.exit(1)
+    f.write(d); f.flush(); n += len(d); time.sleep(max(0, t0 + n / 176400 - 0.14 - time.monotonic()))

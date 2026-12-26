@@ -1,0 +1,100 @@
+{
+ "line": {
+  "cam_x_mm": -63.6,
+  "cam_y_mm": 136.0,
+  "cam_h_mm": 187.3,
+  "pitch_deg": 48.7,
+  "roll_deg": -3.8,
+  "yaw_deg": 4.7,
+  "front_mm": 250.0,
+  "map_x_mm": 200.0,
+  "map_y0_mm": 146.0,
+  "map_y1_mm": 400.0,
+  "mm_px": 4.0,
+  "mask_y_mm": 0.0,
+  "box_x_mm": 90.0,
+  "box_y_mm": 170.0,
+  "entry_mm": 50.0,
+  "look_mm": 145.0,
+  "black_ratio": 0.59,
+  "black_max_v": 152,
+  "green_h": [
+   44,
+   77
+  ],
+  "green_s": 38,
+  "green_v": 27,
+  "red_s": 145,
+  "red_v": 50,
+  "red_min_w_mm": 110,
+  "silver": true,
+  "obstacle": true,
+  "obst_h_mm": 90,
+  "obst_mm": 110,
+  "obst_half_w_mm": 100,
+  "obst_min_px": 10,
+  "speed": 12,
+  "steer_kp": 1.1,
+  "steer_kd": 0.4,
+  "pivot_deg": 65,
+  "pivot_pct": 30,
+  "turn_pct": 54,
+  "turn_min_pct": 30,
+  "track_min": 40,
+  "speed_mm_s": 300,
+  "latency_s": 0.07,
+  "coast_s": 0.08,
+  "cross_offset_mm": -45,
+  "marker_frames": 2,
+  "green_ignore_mm": 150,
+  "gap_mm": 290,
+  "gap_speed": 35,
+  "lost_back_mm": 100,
+  "search_deg": 90,
+  "goal_stop_mm": 30,
+  "goal_wait_s": 6.0,
+  "obst_side": "auto",
+  "obst_out_mm": 200,
+  "obst_pass_mm": 380,
+  "obst_back_mm": 400,
+  "tilt_axis": "pit",
+  "tilt_sign": 1,
+  "ramp_deg": 9,
+  "ramp_up_speed": 11,
+  "ramp_down_speed": 7,
+  "evac": "try",
+  "evac_time_s": 150,
+  "evac_enter_mm": 150,
+  "release": [
+   {
+    "pose": "shoulder_pick"
+   },
+   {
+    "pose": "claw_open"
+   },
+   {
+    "wait": 600
+   },
+   {
+    "pose": "shoulder_carry"
+   }
+  ],
+  "lights": true,
+  "light_rgb": [
+   255,
+   255,
+   255
+  ],
+  "light_bri": 160,
+  "telem_ms": 50,
+  "dip_start": true,
+  "obst_wall_w_mm": 350,
+  "obst_line_mm": 70,
+  "obst_white_s": 50,
+  "beeps": true,
+  "cross_learn": true,
+  "move_min": 32.0,
+  "corners": true,
+  "corner_deg": 55
+ }
+}
