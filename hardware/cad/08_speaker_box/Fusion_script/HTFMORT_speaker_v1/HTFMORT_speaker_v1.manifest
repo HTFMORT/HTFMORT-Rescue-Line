@@ -1,0 +1,12 @@
+{
+	"autodeskProduct":	"Fusion360",
+	"type":	"script",
+	"id":	"b3d1c7a2-58e4-4c0b-8f21-6d5a90e7c1f4",
+	"author":	"HTFMORT",
+	"description":	{
+		"":	"Speaker and amplifier box as a native parametric Fusion model"
+	},
+	"version":	"1.0",
+	"supportedOS":	"windows|mac",
+	"editEnabled":	true
+}

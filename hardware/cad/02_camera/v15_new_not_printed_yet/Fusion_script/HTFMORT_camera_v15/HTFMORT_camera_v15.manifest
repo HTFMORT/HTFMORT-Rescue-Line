@@ -1,0 +1,12 @@
+{
+	"autodeskProduct":	"Fusion360",
+	"type":	"script",
+	"id":	"d94e2b61-7f13-4a8e-b6c5-2e81f7a0d3c9",
+	"author":	"HTFMORT",
+	"description":	{
+		"":	"Camera support v15 (frame and tray) as a native parametric Fusion model"
+	},
+	"version":	"1.5",
+	"supportedOS":	"windows|mac",
+	"editEnabled":	true
+}

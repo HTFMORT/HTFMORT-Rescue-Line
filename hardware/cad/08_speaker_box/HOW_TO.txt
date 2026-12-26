@@ -1,0 +1,22 @@
+HTFMORT speaker box v1  (Visaton BF 32 + MAX98357A, hangs under the screen)
+
+PRINT   HTFMORT_speaker_v1_print.3mf   already turned the right way, no supports. Bambu A1, PLA Silk+: 0.2 mm layers, 3 walls, 15 % infill.
+MODIFY  Fusion script in the folder HTFMORT_speaker_v1 (Utilities > Scripts and Add-Ins > + > Script from my computer > this folder > Run).
+        Run it inside the robot design: the box appears at its place. Sizes: Modify > Change Parameters.
+STEP    HTFMORT_speaker_v1.step   same parts, chassis coordinates.
+
+SCREWS  8 M3 heat-set inserts (6 box, 2 nut bar) - 6 x M3x8 cover - 2 x M3x16 hanging - 4 x M2x8 + nuts speaker - 2 x M2x8 + nuts amplifier
+
+ASSEMBLY
+ 1. Press the inserts: 6 in the box, 2 in the nut bar (from the side with the wide holes).
+ 2. Amplifier: solder the 7 pins on the BACK of the board (long side pointing away from the parts), the blue terminal on the FRONT with the wire holes towards the edge.
+ 3. Screw the amplifier in the box: terminal down, pins through the window. The printed washers go under the M2 heads. Nuts sit in the pockets outside.
+ 4. Solder two wires (about 12 cm) to the speaker. Red mark = +. Screw the speaker to the cover, nuts on the inside.
+ 5. Wires through the small hole between the two rooms, into the blue terminal (+ to +, - to -). Close that hole with a drop of hot glue.
+ 6. Plug the Pi wires while the cover is still open, holding the board with a finger. Then close the cover.
+ 7. Nut bar: from below, standing on its long edge, through the slot in the deck; then lay it flat across the slot, wide insert holes up. Cables stay in its open middle.
+ 8. Hold the box under the deck, M3x16 from below through the two lanes (long 2.5 mm hex key).
+
+WIRING (Pi switched off)
+ Vin -> pin 2 (5 V)   GND -> pin 6   BCLK -> pin 12   LRC -> pin 35   DIN -> pin 40   GAIN, SD: leave free
+ The two speaker wires go ONLY to the blue terminal, never to GND.

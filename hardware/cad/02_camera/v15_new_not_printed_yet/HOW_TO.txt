@@ -1,0 +1,39 @@
+HTFMORT camera support v15  (OAK-D Lite + ES08MA servo, two printed parts)
+
+PRINT   HTFMORT_camera_v15_print.3mf   already turned the right way, no supports. Bambu A1, PLA Silk+: 0.2 mm layers, 4 walls, 25 % infill.
+MODIFY  Fusion script in the folder Fusion_script/HTFMORT_camera_v15 (Utilities > Scripts and Add-Ins > + > Script from my computer > this folder > Run).
+        Run it inside the robot design: the support appears at its place. Sizes: Modify > Change Parameters.
+STEP    cam_frame.step, cam_tray.step   chassis coordinates, tray tilted 50 degrees down.
+
+WHY THE OLD ONE MOVED
+ - The two tilt points were only 21 mm apart, for a camera 91 mm wide. Now 51 mm.
+ - The servo gears and the horn have play, and nothing took it out. Now a brake screw does, and two screws clamp the horn.
+ - The centre screw of the horn could not be reached. Now the horn is screwed to the servo before the servo goes in.
+ - The camera screws were too long and stopped in the thread before they held the camera. Now the back is 4.5 mm thick: M4x10 fits (M4x8 too).
+ - Five printed parts. Now two.
+
+SCREWS  8 M3 heat-set inserts (5 feet, 1 left ear, 2 right ear)
+        5 x M3x8 deck - 1 x M3x12 + washer brake - 2 x M3x10 horn clamp - 1 x M4x16 + M4 nut tilt axis - 2 x M4x10 camera - 2 x M2x8 + nuts servo
+        + the small centre screw that comes with the servo
+
+ASSEMBLY (on the table, the deck comes last; picture: assembly.png)
+ 0. On the robot page set "Camera tilt" to 90 and leave the servo there. Then switch the robot off.
+ 1. Press the inserts: 5 in the feet from below, 1 in the outside of the left ear, 2 in the back of the right ear.
+    Press the two M2 nuts in the inside of the right cheek and the M4 nut in the left ear.
+ 2. Camera into the tray from the front, 2 x M4x10 from the back. Plug in the USB cable.
+ 3. Tray between the cheeks, M4x16 from the left. Just tight enough that the ear touches the cheek.
+ 4. Put the horn on the servo so that it points along the slot in the right cheek (camera about 50 degrees down), and fix it with its centre screw.
+    Push servo and horn together through the right cheek into the tray. 2 x M2x8.
+ 5. Horn clamp: 2 x M3x10 from the back, only until they touch the horn, then a quarter turn. The heads may stand a little proud.
+ 6. Brake: M3x12 with washer through the curved slot. Tighten until you can't wiggle the camera by hand but the servo still moves it easily.
+    If the servo hums, loosen it a quarter turn. Never lock it completely while the servo is powered.
+ 7. Screw the frame to the upper deck: 5 x M3x8 from below, short end of the 2.5 mm L key (at least 31 mm of room under each hole).
+    USB cable through the gap at the back, one zip tie through the two small slots.
+
+AFTERWARDS ON THE ROBOT PAGE
+ - The camera can tilt from 25 to 75 degrees down, that is about 65 to 115 on the servo. Move slowly at first and stop before the end of the slot.
+ - Teach again: both camera poses (collect and line) and the pickup spot. The old numbers are wrong with the new support.
+
+CHECKED IN THE MODEL
+ Tilt 25 to 75 without touching, manufacturer's camera model in the tray, both arms (v14, v15) from fully up to fully down, all parts of the robot nearby.
+ Not checked: a real print, and the script in the real Fusion (only in a stand-in). The gear bump of the servo is measured from a photo.

@@ -1,0 +1,12 @@
+{
+	"autodeskProduct":	"Fusion360",
+	"type":	"script",
+	"id":	"7c0a5f0e-3f0b-4d0e-9a55-15a7f0c5e215",
+	"author":	"HTFMORT",
+	"description":	{
+		"":	"Robot arm v15 as a native parametric Fusion model"
+	},
+	"version":	"1.5",
+	"supportedOS":	"windows|mac",
+	"editEnabled":	true
+}
