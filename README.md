@@ -3,7 +3,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HTFMORT/HTFMORT-Rescue-Line/actions/workflows/build.yml"><img src="https://github.com/HTFMORT/HTFMORT-Rescue-Line/actions/workflows/build.yml/badge.svg" alt="Build"></a>
   <img src="https://img.shields.io/badge/STM32-H753ZI-03234B?logo=stmicroelectronics&logoColor=white" alt="STM32 H753ZI">
   <img src="https://img.shields.io/badge/Raspberry%20Pi-5-C51A4A?logo=raspberrypi&logoColor=white" alt="Raspberry Pi 5">
   <img src="https://img.shields.io/badge/PCB-EasyEDA%20%2B%20JLCPCB-1765F6" alt="PCB made with EasyEDA and JLCPCB">
@@ -34,6 +33,8 @@ I'm Mohamed Fouda, and this repository holds the whole robot: the circuit board 
     <td align="center">Doesn't like being poked</td>
   </tr>
 </table>
+
+**Watch it:** [the whole story](media/videos/0_the_whole_story.mp4) (1:53), [the assembly in 3D](media/videos/7_assembly_film.mp4) (1:56), or the short ones in the [gallery](media/README.md).
 
 ## What it can do
 
@@ -141,7 +142,7 @@ Then open <http://localhost:8080>.
 
 RoboCup Junior asks teams to say which AI tools they used and how, and I want to be open about it anyway.
 
-I worked on this robot together with **Claude** (Opus 5.6, by Anthropic). The idea, the decisions, the parts, the soldering, the wiring, the printing, the assembly and every test on the real robot are mine. I designed the board and the first mechanical parts, and Claude checked them and suggested fixes. Claude wrote most of the code in this repository from my descriptions, my test videos and the robot's run logs, modelled the newer 3D parts as scripts, and made the 3D animation and these documents.
+I worked on this robot together with **Claude** (by Anthropic; Opus 5.6 when this was written). The idea, the decisions, the parts, the soldering, the wiring, the printing, the assembly and every test on the real robot are mine. I designed the board and the first mechanical parts, and Claude checked them and suggested fixes. Claude wrote most of the code in this repository from my descriptions, my test videos and the robot's run logs, modelled the newer 3D parts as scripts, and made the 3D animation and these documents.
 
 A typical round looked like this: I test on the mat, film what goes wrong, we find the reason in the logs, Claude changes the program, and I test again. The [development notes](docs/notes) show that work, including the times the first explanation was wrong.
 

@@ -4,18 +4,18 @@ More on [TikTok](https://www.tiktok.com/@htfmort.robot) and [Instagram](https://
 
 ## Videos
 
-The full films are attached to the [media release](https://github.com/HTFMORT/HTFMORT-Rescue-Line/releases/tag/media-2026-12).
+Click a title to play it. These are smaller copies (720p). Sound effects only, no music.
 
 | Video | Length |
 |---|---|
-| The whole story, upright | 1:53 |
-| Assembly film, wide | 1:56 |
-| Rescue | 0:17 |
-| My brain came in a box | 0:30 |
-| Built in 3D | 0:31 |
-| Out of the dark | 0:12 |
-| What it sees | 0:18 |
-| Don't poke its eye | 0:15 |
+| [The whole story, upright](videos/0_the_whole_story.mp4) | 1:53 |
+| [Assembly film, wide](videos/7_assembly_film.mp4) | 1:56 |
+| [Rescue](videos/1_rescue.mp4) | 0:17 |
+| [My brain came in a box](videos/2_brain_in_a_box.mp4) | 0:30 |
+| [Built in 3D](videos/3_built_in_3d.mp4) | 0:31 |
+| [Out of the dark](videos/4_out_of_the_dark.mp4) | 0:12 |
+| [What it sees](videos/5_what_it_sees.mp4) | 0:18 |
+| [Don't poke its eye](videos/6_dont_poke_its_eye.mp4) | 0:15 |
 
 ## The robot
 
