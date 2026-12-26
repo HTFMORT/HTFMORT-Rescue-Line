@@ -34,7 +34,7 @@ I'm Mohamed Fouda, and this repository holds the whole robot: the circuit board 
   </tr>
 </table>
 
-**Watch it:** [the whole story](media/videos/0_the_whole_story.mp4) (1:53), [the assembly in 3D](media/videos/7_assembly_film.mp4) (1:56), or the short ones in the [gallery](media/README.md).
+**Watch it:** six short films play in the [gallery](media/README.md). Two longer ones to download: [the whole story](https://github.com/HTFMORT/HTFMORT-Rescue-Line/raw/main/media/videos/0_the_whole_story.mp4) (1:53) and [the assembly in 3D](https://github.com/HTFMORT/HTFMORT-Rescue-Line/raw/main/media/videos/7_assembly_film.mp4) (1:56).
 
 ## What it can do
 
@@ -122,7 +122,7 @@ Then open <http://localhost:8080>.
 | [`docs/`](docs) | Guides, and the development notes with every mistake we found |
 | [`tools/`](tools) | Scripts that set up and update the Pi from a Windows laptop |
 | [`tests/`](tests) | Simulators and test programs |
-| [`media/`](media) | Pictures and animations |
+| [`media/`](media) | Pictures, animations and films |
 
 ## Where the project stands
 

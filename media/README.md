@@ -4,18 +4,35 @@ More on [TikTok](https://www.tiktok.com/@htfmort.robot) and [Instagram](https://
 
 ## Videos
 
-Click a title to play it. These are smaller copies (720p). Sound effects only, no music.
+Sound effects only, no music.
 
-| Video | Length |
-|---|---|
-| [The whole story, upright](videos/0_the_whole_story.mp4) | 1:53 |
-| [Assembly film, wide](videos/7_assembly_film.mp4) | 1:56 |
-| [Rescue](videos/1_rescue.mp4) | 0:17 |
-| [My brain came in a box](videos/2_brain_in_a_box.mp4) | 0:30 |
-| [Built in 3D](videos/3_built_in_3d.mp4) | 0:31 |
-| [Out of the dark](videos/4_out_of_the_dark.mp4) | 0:12 |
-| [What it sees](videos/5_what_it_sees.mp4) | 0:18 |
-| [Don't poke its eye](videos/6_dont_poke_its_eye.mp4) | 0:15 |
+<table>
+  <tr>
+    <td width="33%"><video src="https://github.com/user-attachments/assets/d7da7a49-872b-459d-8dc4-ece43bd05e3e" controls></video></td>
+    <td width="33%"><video src="https://github.com/user-attachments/assets/818e4e14-500b-4ff8-bf7c-0fd174b3fd09" controls></video></td>
+    <td width="33%"><video src="https://github.com/user-attachments/assets/2ffe4c30-2d07-40b3-88d3-ec7183d51863" controls></video></td>
+  </tr>
+  <tr>
+    <td align="center">Rescue (0:17)</td>
+    <td align="center">My brain came in a box (0:30)</td>
+    <td align="center">Built in 3D (0:31)</td>
+  </tr>
+  <tr>
+    <td width="33%"><video src="https://github.com/user-attachments/assets/6ca51e4f-439c-407b-be8d-b69c684cab2d" controls></video></td>
+    <td width="33%"><video src="https://github.com/user-attachments/assets/257c9602-f9ff-4f5a-8725-fbc474278798" controls></video></td>
+    <td width="33%"><video src="https://github.com/user-attachments/assets/cacda832-1cf5-4be7-876d-7bf8ad6903a8" controls></video></td>
+  </tr>
+  <tr>
+    <td align="center">Out of the dark (0:12)</td>
+    <td align="center">What it sees (0:18)</td>
+    <td align="center">Don't poke its eye (0:15)</td>
+  </tr>
+</table>
+
+The two long films are too big for a player here. The links download them:
+
+- [The whole story, upright](https://github.com/HTFMORT/HTFMORT-Rescue-Line/raw/main/media/videos/0_the_whole_story.mp4) (1:53, 20 MB)
+- [Assembly in 3D, wide](https://github.com/HTFMORT/HTFMORT-Rescue-Line/raw/main/media/videos/7_assembly_film.mp4) (1:56, 15 MB)
 
 ## The robot
 
