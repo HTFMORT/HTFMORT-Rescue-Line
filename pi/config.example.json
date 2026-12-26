@@ -1,0 +1,173 @@
+{
+  "robot": "HTFMORT",
+  "servos": [
+    {
+      "id": "shoulder",
+      "ch": 0,
+      "name": "Shoulder",
+      "note": "DS32xx 40 kg",
+      "min": 0,
+      "max": 180,
+      "home": 90
+    },
+    {
+      "id": "claw_l",
+      "ch": 7,
+      "name": "Claw L",
+      "note": "ES08MA II",
+      "min": 0,
+      "max": 180,
+      "home": 90
+    },
+    {
+      "id": "claw_r",
+      "ch": 4,
+      "name": "Claw R",
+      "note": "ES08MA II",
+      "min": 0,
+      "max": 180,
+      "home": 90
+    },
+    {
+      "id": "cam_tilt",
+      "ch": 3,
+      "name": "Camera tilt",
+      "note": "ES08MA II",
+      "min": 0,
+      "max": 180,
+      "home": 90
+    }
+  ],
+  "drive": {
+    "max_pct": 50,
+    "turn_scale": 0.7
+  },
+  "piston": {
+    "pct": 100
+  },
+  "leds": {
+    "count": 60
+  },
+  "i2c_names": {
+    "0x26": "Yahboom motor driver",
+    "0x40": "PCA9685 servos",
+    "0x41": "INA226 motors (U5)",
+    "0x44": "INA226 servos (U6)",
+    "0x50": "EEPROM 24LC256",
+    "0x6A": "IMU LSM6DSOX",
+    "0x70": "PCA9685 all-call (normal)"
+  },
+  "camera": {
+    "enabled": true,
+    "width": 640,
+    "height": 480,
+    "fps": 20,
+    "stream_fps": 12,
+    "jpeg_quality": 70
+  },
+  "vision": {
+    "method": "alt",
+    "blur": 5,
+    "canny": 140,
+    "alt_quality": 0.7,
+    "grad_votes": 30,
+    "min_r_px": 6,
+    "max_r_px": 170,
+    "color_pass": true,
+    "edge_grad": 28,
+    "min_cover": 0.45,
+    "min_cover_3d": 0.15,
+    "min_diam_mm": 25,
+    "max_diam_mm": 120,
+    "min_pop_mm": 12,
+    "need_3d": true,
+    "depth_blobs": true,
+    "on_floor": true,
+    "max_float_mm": 40,
+    "nominal_diam_mm": 50,
+    "confirm": 3,
+    "max_cands": 40,
+    "ignore": []
+  },
+  "poses": {
+    "shoulder_pick": {
+      "servos": {
+        "shoulder": 90
+      },
+      "taught": false
+    },
+    "shoulder_carry": {
+      "servos": {
+        "shoulder": 90
+      },
+      "taught": false
+    },
+    "claw_open": {
+      "servos": {
+        "claw_l": 90,
+        "claw_r": 90
+      },
+      "taught": false
+    },
+    "claw_closed": {
+      "servos": {
+        "claw_l": 90,
+        "claw_r": 90
+      },
+      "taught": false
+    },
+    "cam_collect": {
+      "servos": {
+        "cam_tilt": 90
+      },
+      "taught": false
+    }
+  },
+  "collect": {
+    "pickup": null,
+    "max_fwd": 45,
+    "max_turn": 30,
+    "turn_gain": 150,
+    "fwd_gain": 0.15,
+    "turn_first": 0.12,
+    "tol_side_mm": 12,
+    "tol_mm": 20,
+    "tol_u": 0.02,
+    "near_mm": 150,
+    "pulse_turn_pct": 40,
+    "pulse_fwd_pct": 30,
+    "pulse_pct_max": 80,
+    "pulse_min_ms": 60,
+    "pulse_max_ms": 300,
+    "settle_ms": 250,
+    "stable_n": 3,
+    "lost_s": 1.5,
+    "timeout_s": 45,
+    "v_mm": 1000,
+    "sequence": [
+      {
+        "pose": "claw_open"
+      },
+      {
+        "pose": "shoulder_pick"
+      },
+      {
+        "piston": 100,
+        "ms": 2000
+      },
+      {
+        "pose": "claw_closed"
+      },
+      {
+        "wait": 400
+      },
+      {
+        "piston": -100,
+        "ms": 3800
+      },
+      {
+        "pose": "shoulder_carry"
+      }
+    ]
+  }
+}

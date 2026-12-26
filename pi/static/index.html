@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12060a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath d=%22M4 1h8l3 3v8l-3 3H4l-3-3V4z%22 fill=%22%23ff2b4e%22/%3E%3Cpath d=%22M5 5v6M11 5v6M5 8h6%22 stroke=%22%2312060a%22 stroke-width=%222%22/%3E%3C/svg%3E">
+<title>HTFMORT</title>
+<link rel="stylesheet" href="/game/game.css">
+<link rel="stylesheet" href="/game/casino.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-robot" viewBox="0 0 32 32"><path d="M8 9h16l3 4v8l-3 3H8l-3-3v-8zM16 9V4M11 15h3v3h-3zM18 15h3v3h-3zM9 24v4M23 24v4"/></symbol>
+  <symbol id="i-line" viewBox="0 0 32 32"><path d="M10 29v-7l12-9V3M4 29V3M28 29V3"/><path d="M10 25v-3l12-9V8" stroke-width="4"/></symbol>
+  <symbol id="i-drive" viewBox="0 0 32 32"><path d="M16 3v7M16 22v7M3 16h7M22 16h7M16 3l-3 3M16 3l3 3M16 29l-3-3M16 29l3-3M3 16l3-3M3 16l3 3M29 16l-3-3M29 16l-3 3"/><path d="M12 12h8v8h-8z"/></symbol>
+  <symbol id="i-rescue" viewBox="0 0 32 32"><circle cx="16" cy="19" r="6"/><path d="M16 3v4M16 7c-7 0-11 5-11 12l4 6M16 7c7 0 11 5 11 12l-4 6"/></symbol>
+  <symbol id="i-shop" viewBox="0 0 32 32"><path d="M20 5a7 7 0 0 0-7 9L4 23l5 5 9-9a7 7 0 0 0 9-8l-5 4-4-4 4-5z"/></symbol>
+  <symbol id="i-arcade" viewBox="0 0 32 32"><path d="M5 6h18v20H5zM5 12h18M5 20h18M11 12v8M17 12v8M23 14h4V6"/><circle cx="27" cy="5" r="2"/></symbol>
+  <symbol id="i-music" viewBox="0 0 32 32"><path d="M11 24V7l15-3v17M11 12l15-3"/><path d="M5 22h6v5H5zM20 19h6v5h-6z"/></symbol>
+  <symbol id="i-war" viewBox="0 0 32 32"><path d="M5 27l4-4M27 27l-4-4M7 21l4 4M25 21l-4 4M10 22L26 5M22 22L6 5"/><path d="M16 3v3M13 9h1M18 9h1"/></symbol>
+</defs></svg>
+
+<div id="boot" class="boot" title="Tap to skip">
+  <div class="bootin">
+    <div class="bootlogo">HTFMORT</div>
+    <ul id="bootList"><li data-k="page">Page link</li><li data-k="stm">STM32</li><li data-k="pi">Raspberry Pi</li><li data-k="cam">Camera</li><li data-k="bot">3D robot</li></ul>
+  </div>
+</div>
+
+<header class="hud">
+  <div class="logo">HTFMORT</div>
+  <div class="vitals">
+    <button class="vital" id="pBat" data-go="robot" title="Battery voltage"><span class="k">Battery</span><b class="t">-- V</b><i class="hp"><i id="hudBat"></i></i></button>
+    <button class="vital" id="hCpu" data-go="robot" title="Raspberry Pi: how busy the processor is"><span class="k">Pi CPU</span><b class="t">--</b><i class="hp"><i id="hudCpu"></i></i></button>
+    <button class="vital" id="hTc" data-go="robot" title="Temperature of the STM32 chip"><span class="k">STM32</span><b class="t">-- °C</b><i class="hp"><i id="hudTc"></i></i></button>
+  </div>
+  <div class="links">
+    <span class="pill" id="pWs"><i class="dot"></i><span class="t">page</span></span>
+    <span class="pill" id="pStm"><i class="dot"></i><span class="t">STM32</span></span>
+    <span class="pill" id="pSrc"><i class="dot"></i><span class="t">5 V: --</span></span>
+  </div>
+  <div class="actions">
+    <button id="armBtn" class="arm" title="Relays 1+2: power to motors and servos">ARM</button>
+    <button id="estop" class="estop" title="Stop everything and cut actuator power (Space / Esc)">STOP</button>
+  </div>
+  <div id="alerts" class="alerts" aria-live="polite"></div>
+  <div id="simBanner" class="alerts" hidden><span class="sim">Simulator: no robot connected, the values are fake.</span></div>
+</header>
+
+<nav class="rail" id="rail"><i class="railsel" id="railSel"></i>
+  <button data-tab="robot"><svg><use href="#i-robot"/></svg><span>Robot</span></button>
+  <button data-tab="line"><svg><use href="#i-line"/></svg><span>Line</span></button>
+  <button data-tab="drive"><svg><use href="#i-drive"/></svg><span>Drive</span></button>
+  <button data-tab="rescue"><svg><use href="#i-rescue"/></svg><span>Rescue</span></button>
+  <button data-tab="shop"><svg><use href="#i-shop"/></svg><span>Workshop</span></button>
+  <button data-tab="arcade"><svg><use href="#i-arcade"/></svg><span>Arcade</span></button>
+  <button data-tab="music"><svg><use href="#i-music"/></svg><span>Music</span></button>
+  <button data-tab="war"><svg><use href="#i-war"/></svg><span>War</span></button>
+</nav>
+
+<main id="main">
+
+<!-- ================= ROBOT ================= -->
+<section class="screen" id="s-robot">
+  <div class="g-robot">
+    <div class="stage hero" id="slotHero">
+      <div class="nameplate"><h1>HTFMORT</h1><p id="heroState">Rescue Line robot</p></div>
+      <div class="stagebtns" id="heroViews"><button class="chip sel" data-v="3d">3D</button><button class="chip" data-v="top">Top</button><button class="chip" data-v="side">Side</button><button class="chip tog on" data-t="dims">Sizes</button><button class="chip tog on" data-t="effects" id="fxBtn" title="Animations on this phone or computer. Off = calmer page, less work for a slow phone">Effects</button></div>
+      <div class="msg" id="heroMsg">Loading the 3D robot…</div>
+    </div>
+    <div class="col">
+      <div class="plate"><h2>Power</h2>
+        <div class="stat"><span class="k">Battery</span><span class="v" id="vBat">--</span><i class="hp"><i id="gBat"></i></i></div>
+        <div class="stat"><span class="k">Motors <button class="sm tog" id="r1">R1 off</button></span><span class="v" id="vMot">--</span><i class="hp" title="full bar = 10 A"><i id="gMot"></i></i></div>
+        <div class="stat"><span class="k">Servos <button class="sm tog" id="r2">R2 off</button></span><span class="v" id="vSrv">--</span><i class="hp" title="full bar = 5 A"><i id="gSrv"></i></i></div>
+        <div class="kv"><span class="k">5 V source</span><span class="v" id="vSrc">--</span></div>
+      </div>
+      <div class="plate"><h2>Raspberry Pi 5 <small id="piUp"></small></h2>
+        <div class="stat"><span class="k">CPU</span><span class="v" id="piCpu">--</span><i class="hp"><i id="gCpu"></i></i></div>
+        <div class="cores" id="piCores"></div>
+        <div class="stat"><span class="k">Temperature</span><span class="v" id="piTemp">--</span><i class="hp"><i id="gPiT"></i></i></div>
+        <div class="stat"><span class="k">Memory</span><span class="v" id="piMem">--</span><i class="hp"><i id="gMem"></i></i></div>
+        <div class="kv"><span class="k">Clock</span><span class="v" id="piMhz">--</span><span class="k">Fan</span><span class="v" id="piFan">--</span>
+          <span class="k">Free disk</span><span class="v" id="piDisk">--</span><span class="k">Supply</span><span class="v" id="piVolt">--</span></div>
+        <div id="piNet" class="net"></div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="plate"><h2>STM32 <small id="upTime"></small></h2>
+        <div class="stat"><span class="k">Chip temperature</span><span class="v" id="stTemp">--</span><i class="hp"><i id="gTc"></i></i></div>
+        <div class="hint" id="stTempHint" hidden>The firmware on the robot doesn't send its temperature yet: upload the new one.</div>
+        <div class="kv"><span class="k">Firmware</span><span class="v" id="fwInfo">--</span><span class="k">Answer time</span><span class="v" id="stRtt">--</span>
+          <span class="k">I2C errors 1 / 2</span><span class="v" id="i2cErr">--</span><span class="k">I2C repaired 1 / 2</span><span class="v" id="i2cFix">--</span><span class="k">UART bad lines</span><span class="v" id="crcErr">--</span>
+          <span class="k">Button A</span><span class="v"><span class="led-ind" id="btnA"></span></span><span class="k">Mode switches</span><span class="v"><span class="dips" id="dips"></span></span></div>
+      </div>
+      <div class="plate"><h2>Modules</h2><div class="mods" id="mods"></div></div>
+      <div class="plate"><h2>Motion</h2>
+        <div class="motion">
+          <svg class="dial" viewBox="0 0 84 84" aria-label="yaw"><circle cx="42" cy="42" r="39" class="d0"/><circle cx="42" cy="42" r="30" class="d1"/><path d="M42 3v7M42 74v7M3 42h7M74 42h7" class="d2"/>
+            <g id="needle"><path d="M42 12l8 34-8-6-8 6z" class="d3"/></g></svg>
+          <div class="kv grow"><span class="k">Yaw</span><span class="v" id="yaw">--</span><span class="k">Pitch / roll</span><span class="v" id="pr">--</span><span class="k">Turn rate</span><span class="v" id="gz">--</span></div>
+        </div>
+        <div class="kv"><span class="k">Encoders M1–M4</span><span class="v" id="encs">--</span></div>
+        <div class="row end"><button class="sm" id="imuZero" title="Keep the robot still for 1 s">Zero yaw</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="charts" id="charts"></div>
+</section>
+
+<!-- ================= LINE ================= -->
+<section class="screen" id="s-line" hidden>
+  <div class="g-line">
+    <div class="stagecol">
+      <div class="stage" id="slotLine">
+        <div class="stagebtns" id="lineViews"><button class="chip sel" data-v="3d">3D</button><button class="chip" data-v="top">Top</button><button class="chip" data-v="side">Side</button><button class="chip" data-v="map" title="Only the floor picture, without the 3D robot">Map</button><button class="chip" data-v="cam">Camera</button><button class="chip tog on" data-t="dims">Sizes</button><button class="chip tog" data-t="ghost" title="See the line through the robot">X-ray</button></div>
+        <div class="camslot" data-cam="line" hidden></div>
+        <div class="flatmap" id="flatMap" hidden></div>
+        <div class="evtag" id="evTag" aria-live="polite"></div>
+        <div class="msg low" id="lnImgMsg">Press <b>Preview</b> to see the floor as the robot sees it</div>
+        <div class="legend" id="lnLegend"><span class="lg-l">line</span><span class="lg-y">line leaves the box</span><span class="lg-p">steering target</span><span class="lg-g">green square</span><span class="lg-c">straight piece followed</span></div>
+      </div>
+    </div>
+    <div class="side">
+      <div class="plate hot">
+        <div class="lnTop">
+          <button id="lnRun" class="lnrun" title="Start / stop the competition run (same as switch 1 on the robot)">&#9654; RUN</button>
+          <div class="state"><span class="st" id="lnSt">idle</span><span id="lnMsg">Not running.</span></div>
+        </div>
+        <div class="row wrap">
+          <button class="sm tog" id="lnPrev" title="Run the line vision without driving (camera + this map)">Preview</button>
+          <label class="in">Start in <select id="lnMode"><option value="line">line</option><option value="evac">evacuation zone</option></select></label>
+          <label class="in">Evac zone <select id="lnEvac" title="What to do at the silver strip"><option value="try">try (experimental)</option><option value="stop">stop there</option><option value="off">ignore silver</option></select></label>
+        </div>
+        <div class="hint note" id="lnNote"></div>
+      </div>
+      <div class="subs" data-group="line"><button data-sub="run" class="sel">Run</button><button data-sub="driving">Driving</button><button data-sub="seeing">Seeing</button><button data-sub="campos">Camera &amp; arm</button></div>
+      <div class="plate" data-pane="line:run">
+        <div class="lnstats" id="lnStats"></div>
+        <div class="legend flat"><span class="lg-l">line</span><span class="lg-y">line leaves the box</span><span class="lg-p">steering target</span><span class="lg-g">green square</span><span class="lg-c">straight piece followed</span></div>
+      </div>
+      <div class="plate" data-pane="line:run"><h2>Live graphs <small>last 2 min</small></h2>
+        <div class="rg" id="runGraphs"></div>
+        <div class="rgkey"><span style="--k:#4cff5c">green square</span><span style="--k:#ff9a3c">corner</span><span style="--k:#ff5a5a">line lost</span><span style="--k:#8fb7ff">obstacle</span><span class="zone">run on</span></div>
+      </div>
+      <div class="plate" data-pane="line:run">
+        <div class="hint first"><b>Switch 1</b> on the robot is the start/stop switch the rules ask for: OFF to ON starts, ON to OFF stops.
+          After a lack of progress: put the robot on the checkpoint, switch 1 off and on. The screen's RUN button does the same.</div>
+        <div class="hint">On the map: L / R next to a green square = the side it points to; a dash = after the crossing, ignored.
+          Orange ring = sharp corner. Red / white box = goal / silver strip.</div>
+        <div class="row wrap"><a class="btn sm" href="/guide" target="_blank" rel="noopener">Interactive settings guide</a><a class="btn sm" href="/logs" target="_blank" rel="noopener">Run logs and pictures</a></div>
+      </div>
+      <div class="plate" data-pane="line:driving" hidden>
+        <div id="lnDrive" class="tune"></div>
+        <div class="row wrap"><label class="in">Obstacle side <select id="lnObstSide"><option value="auto">auto</option><option value="right">right</option><option value="left">left</option></select></label>
+          <label class="in">Tilt from <select id="lnTilt"><option value="pit">pit</option><option value="rol">rol</option></select></label>
+          <button class="sm" id="lnTiltSign" title="Ramps: the tilt value must grow when the nose goes up">sign +1</button></div>
+        <div class="row"><button class="sm" id="lnDefaults" title="Driving and colour settings back to default (the camera position stays)">Defaults</button></div>
+      </div>
+      <div class="plate" data-pane="line:seeing" hidden>
+        <div class="row wrap">
+          <button class="sm tog" id="lnLights" title="LED strip white during the run: steady light for the camera">Lights</button>
+          <button class="sm tog" id="lnObst" title="Look for obstacles with the depth camera">Obstacles</button>
+          <button class="sm tog" id="lnSilver" title="Look for the silver strip (evacuation zone)">Silver</button>
+          <button class="sm tog" id="lnDip" title="Switch 1 starts / stops the run">Switch 1</button>
+          <button class="sm tog" id="lnLearn" title="After each green turn, see where the new line is and correct Turn after crossing mm by itself">Learn turn point</button>
+          <button class="sm tog" id="lnCorners" title="Sharp corners (no green): drive up to the corner and turn there with the gyro, instead of steering at what the camera sees (it cuts the corner and loses the line). Zigzags too.">Corners</button>
+          <button class="sm tog" id="lnMem" title="Remember the line: the camera sees nothing of the last ~19 cm in front of the turning centre. On: the robot remembers the line there and drives along it. Off: it steers at what the camera sees, like before.">Remember line</button>
+          <button class="sm tog" id="lnRec" title="Record every run by itself: camera and map, next to its log. Watch it under Run logs and pictures. When all recordings together pass 2 GB, the oldest one goes.">Record runs</button>
+          <button class="sm tog" id="lnBeeps" title="Beeps: green crossing short high = turn left / right, long low = both sides, turn round; red strip = low-high">Beeps</button>
+        </div>
+        <div class="callout"><button id="lnGreenCal" class="go">Calibrate green</button>
+          <div class="hint">Put one or more green squares in front of the robot, where the map shows floor, then press. It measures their colour and the floor's
+            and sets the three green settings so the squares are found and the floor isn't. Do it on the real field, in the light you'll run in.</div></div>
+        <div id="lnSee" class="tune"></div>
+      </div>
+      <div class="stack" data-pane="line:campos" hidden>
+        <div class="plate">
+          <ol class="steps"><li>Tilt the camera down with its slider until the map shows the floor from just in front of the robot. <button id="lnTiltSave">Save tilt</button></li>
+            <li>Put the shoulder and both claws where they should ride during the run: off the floor, out of the camera's view, claws closed.
+              Every run starts with them there, and they go back there after the evacuation zone. <button id="lnArmSave" title="Shoulder + both claws: where they stay while following the line">Save arm pose</button></li>
+            <li>Put the robot centred on a <b>straight</b> line, pointing along it. The depth camera measures the camera's tilt, roll and height from the floor,
+              the line its turn and side offset. Then the line must look straight up the middle of the map, about as wide as the real tape (20-24 mm). <button id="lnCal" class="go">Calibrate on a straight line</button></li></ol>
+        </div>
+        <div class="servoslot" data-servo="line"></div>
+        <div class="plate"><h2>Camera position</h2><div id="lnCam" class="tune"></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= DRIVE ================= -->
+<section class="screen" id="s-drive" hidden>
+  <div class="g-drive">
+    <div class="camslot" data-cam="drive"></div>
+    <div class="plate pilot"><h2>Tracks</h2>
+      <div class="drive">
+        <div class="pad" id="pad"><i class="ring"></i><div class="knob" id="knob"></div></div>
+        <div class="tracks">
+          <div class="tcol">L<div class="bar"><i id="barL"></i></div><span class="num2" id="txtL">0%</span></div>
+          <div class="tcol">R<div class="bar"><i id="barR"></i></div><span class="num2" id="txtR">0%</span></div>
+        </div>
+      </div>
+      <div class="row"><label>Max speed</label><input type="range" id="maxSpd" min="10" max="100" step="5" class="grow"><span class="num2" id="maxSpdTxt">50%</span></div>
+      <div class="row"><label>Turn power</label><input type="range" id="turnPct" min="30" max="100" step="5" class="grow"><span class="num2" id="turnPctTxt">70%</span></div>
+      <div class="hint">Drag the pad or use W A S D / arrow keys. Space or Esc = STOP. The motors stop by themselves 0.4 s after you let go. Max speed = driving straight; Turn power = turning on the spot (tracks need about 60 %+ to spin).</div>
+    </div>
+    <div class="col">
+      <div class="servoslot" data-servo="drive"></div>
+      <div class="plate"><h2>Piston</h2>
+        <div class="row"><button class="hold" id="pRet">Retract</button><button class="hold" id="pExt">Extend</button></div>
+        <div class="row"><label>Speed</label><input type="range" id="pSpd" min="20" max="100" step="5" class="grow"><span class="num2" id="pSpdTxt">100%</span></div>
+        <div class="kv"><span class="k">Output</span><span class="v" id="pOut">0%</span><span class="k">Motor rail current</span><span class="v" id="pAmp">-- A</span></div>
+        <div class="hint">Hold the button to move. The built-in limit switches stop it at the ends.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= RESCUE ================= -->
+<section class="screen" id="s-rescue" hidden>
+  <div class="g-rescue">
+    <div class="stack">
+      <div class="camslot" data-cam="rescue"></div>
+      <div class="plate hot">
+        <div class="row wrap"><label>On lock</label><div class="chips" id="lockModes"></div></div>
+        <div class="state" id="colBox"><span class="st" id="colSt">idle</span><span id="colMsg">Nothing locked.</span><span class="dim" id="colErr"></span><button class="abort" id="abortBtn">ABORT</button></div>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="subs" data-group="rescue"><button data-sub="balls" class="sel">Balls</button><button data-sub="arm">Arm</button><button data-sub="detect">Detection</button><button data-sub="approach">Approach</button></div>
+      <div class="plate" data-pane="rescue:balls"><h2>Balls in view</h2>
+        <div class="hint">Tap a ball in the picture, or press Lock in the list.</div>
+        <div class="tgts" id="tgts"></div>
+      </div>
+      <div class="stack" data-pane="rescue:arm" hidden>
+        <div class="plate"><h2>Arm poses <small id="armReady"></small></h2><div id="poses"></div>
+          <div class="hint">Move each servo with its slider to the right angle and press <b>Save</b> on the pose.</div></div>
+        <div class="servoslot" data-servo="rescue"></div>
+        <div class="plate"><h2>Pickup spot <small id="pickTxt">not taught</small></h2>
+          <div class="row wrap"><button id="teachPick">Teach pickup spot</button><button class="sm" id="clearPick">Clear</button><button id="grabTest" title="Runs the grab sequence now, without the camera">Test grab</button></div>
+          <div class="hint">Put one ball exactly where the claw closes, with the camera at its collecting tilt, and press <b>Teach pickup spot</b>. Then lock a ball in Collect mode.</div></div>
+      </div>
+      <div class="plate tune" data-pane="rescue:detect" hidden><h2>Sphere detection <small id="visTime"></small></h2>
+        <div class="row"><label>Circle finder</label><select id="vMethod" class="grow"><option value="alt">alt (fast)</option><option value="both">alt + classic (slow on patterned floors)</option></select></div>
+        <div class="row wrap">
+          <button class="sm tog" id="vBlobs" title="Find balls as bumps on the floor in the depth image">3D bumps</button>
+          <button class="sm tog" id="vNeed3d" title="Reject circles that are flat on the floor">Reject flat</button>
+          <button class="sm tog" id="vFloor" title="Balls lie on the floor: reject circles above the horizon, floating, or the wrong size for where they touch the floor">On floor</button>
+          <button class="sm tog" id="vColor" title="Also search the colour channels (a ball whose brightness matches its shadow or the floor)">Colour</button></div>
+        <div id="vSliders"></div>
+        <div class="row wrap"><button id="visSave" class="go">Save</button><button class="sm" id="visReset">Defaults</button>
+          <button class="sm" id="ignClear" title="Forget all the spots marked with Ignore">Clear ignored</button><span class="dim" id="ignN"></span></div>
+        <div class="hint">Turn on <b>Rejected</b> above the picture to see why a circle was dropped (edge / size / flat).</div>
+      </div>
+      <div class="plate" data-pane="rescue:approach" hidden><h2>Approach settings</h2>
+        <div id="colSet" class="tune two"></div><div class="row"><button class="go" id="colSave">Save</button></div>
+        <h2>Grab sequence</h2><textarea id="seqTxt" spellcheck="false"></textarea>
+        <div class="row wrap"><button class="sm" id="seqSave">Save sequence</button></div>
+        <div class="hint">Steps in JSON: {"pose": name}, {"piston": ±%, "ms": t}, {"drive": [l, r], "ms": t}, {"wait": ms}</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= WORKSHOP ================= -->
+<section class="screen" id="s-shop" hidden>
+  <div class="g-shop">
+    <div class="plate wide facecard"><h2>The robot's face <small id="fcState">waiting for the robot…</small></h2>
+      <div class="fcgrid">
+        <div class="fcscreen"><canvas id="fcCv" width="640" height="480" role="img" aria-label="The face on the robot's screen, live"></canvas></div>
+        <div class="fcside">
+          <div class="row"><label>It sees</label><span class="grow" id="fcSees">–</span></div>
+          <div class="fclog" id="fcLog"></div>
+          <div class="row"><input type="text" id="fcText" class="grow" maxlength="200" autocomplete="off" placeholder="Write something for it to say" aria-label="Write something for it to say"><button id="fcSay" class="go">Say it</button></div>
+          <div class="chips moods" id="fcMoods"></div>
+          <div class="fcacts"><span>Do something</span><div class="chips" id="fcActs"></div></div>
+        </div>
+        <div class="tune fcset" id="fcSet"></div>
+      </div>
+      <div class="hint">It looks through the camera only while the robot has nothing to do, never during a run. No picture is kept, and it doesn't know who you are. On the robot: three quick taps close the face.</div>
+      <div class="hint e" id="fcErr" hidden></div>
+    </div>
+    <div class="plate"><h2>LED strip <small id="ledMa">0 mA</small></h2>
+      <div class="chips" id="modes"></div>
+      <div class="row"><label>Colour</label><input type="color" id="ledColor" value="#ff5000"><div class="chips" id="swatches"></div></div>
+      <div class="row"><label>Brightness</label><input type="range" id="ledBri" min="0" max="255" value="80" class="grow"><span class="num2" id="ledBriTxt">80</span></div>
+      <div class="row"><label>Current</label><i class="hp grow"><i id="ledMeter"></i></i><span class="num2 dim">2.5 A max</span></div>
+      <div class="row"><label>LED count</label><input type="number" id="ledN" min="1" max="320" value="60" class="num"><button class="sm" id="ledNSet">Set</button></div>
+    </div>
+    <div class="plate"><h2>Status LEDs and buzzer</h2>
+      <div class="hint">Tap a LED: auto, on, off.</div>
+      <div class="sled" id="sleds"></div>
+      <div class="row"><label>Buzzer</label><input type="range" id="bzHz" min="200" max="5000" step="50" value="2000" class="grow"><span class="num2" id="bzTxt">2000 Hz</span><button class="sm" id="bzBtn">Beep</button></div>
+    </div>
+    <div class="plate"><h2>Yahboom channels <small id="ybState">offline</small></h2>
+      <div id="rawRows"></div>
+      <div class="hint">Drag a slider to spin that socket (M1–M4); it springs back to 0 when you let go. Use this to find which socket is the left track, the right track and the piston, then set <code>MOTOR_LEFT_CH / RIGHT / PISTON_CH</code> and the INVERT flags in <code>config.h</code>.</div>
+    </div>
+    <div class="plate" id="anyServo"><h2>Any servo channel</h2>
+      <div class="row"><select id="xCh"></select><input type="range" id="xVal" min="0" max="180" value="90" class="grow"><span class="num2" id="xTxt">90°</span></div>
+      <h2>I2C scan</h2><div class="row"><button id="scanBtn">Scan now</button></div><div class="scan" id="scanOut"></div>
+    </div>
+    <div class="plate wide"><h2>Console</h2>
+      <div class="log" id="log"></div>
+      <div class="row"><input type="text" id="cmdIn" class="grow" placeholder="Type a command, e.g. BEEP 1000 200" autocomplete="off" autocapitalize="characters"><button id="cmdSend" class="go">Send</button></div>
+      <div class="row"><button class="sm" id="infoBtn">Info</button><button class="sm" id="clearBtn">Clear</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ARCADE ================= -->
+<section class="screen" id="s-arcade" hidden>
+  <div class="g-arcade">
+    <div class="plate slotcard"><h2>Slot machine <small id="slotOdds">win 30%</small></h2>
+      <div class="cab" id="cab">
+        <div class="bulbs" id="bulbs"></div>
+        <div class="machine">
+          <div class="reels"><div class="reel"><div class="strip"></div></div><div class="reel"><div class="strip"></div></div><div class="reel"><div class="strip"></div></div><div class="payline"></div></div>
+          <div class="lever" id="lever" title="Pull!"><div class="rod"></div><div class="knobl"></div></div>
+        </div>
+        <div class="slotres" id="slotRes">Pull the lever!</div>
+      </div>
+      <div class="row"><button class="spin" id="spinBtn">SPIN</button><button id="partyStop" title="Stop the 360s and the party lights">Stop</button></div>
+      <div class="hint">Win = the robot spins 360s with a light party, a bugle call and the win song (press <b>ARM</b> first, otherwise only the lights). Three 7s = one 360 extra. STOP, the drive pad or button A stop it.</div>
+    </div>
+    <div class="col">
+      <div class="plate tune"><h2>Jackpot settings</h2>
+        <div class="row"><label>Win chance</label><input type="range" id="slWin" min="0" max="100" step="5" class="grow"><span class="num2" id="slWinTxt"></span></div>
+        <div class="row"><label>360s on a win</label><input type="range" id="slSpins" min="1" max="5" step="1" class="grow"><span class="num2" id="slSpinsTxt"></span></div>
+        <div class="row"><label>Spin power</label><input type="range" id="slPow" min="30" max="100" step="5" class="grow"><span class="num2" id="slPowTxt"></span></div>
+        <div class="hint">The win song and the sound are in the <b>Music</b> tab.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= MUSIC ================= -->
+<section class="screen" id="s-music" hidden>
+  <div class="g-music">
+    <div class="col">
+      <div class="plate still"><h2>Player <small id="mpWhere"></small></h2>
+        <div class="mpscreen"><canvas id="mpEq"></canvas><div class="mpname" id="mpName">Nothing playing</div><div class="mpsub" id="mpSub">Pick a song below</div></div>
+        <div class="mpbar"><span id="mpPos">0:00</span><input type="range" id="mpSeek" min="0" max="1000" value="0" aria-label="Position in the song"><span id="mpLen">0:00</span></div>
+        <div class="mpbtns"><button id="mpPrev" title="Previous song" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5L9 12l10 7z"/></svg></button><button id="mpPlay" class="go" title="Play / pause" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path class="pl" d="M7 4l13 8-13 8z"/><path class="pa" d="M7 4h4v16H7zM14 4h4v16h-4z"/></svg></button><button id="mpStop" title="Stop" aria-label="Stop the song"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg></button><button id="mpNext" title="Next song" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button><button class="sm tog" id="mpLoop" title="Play the same song again and again">Repeat</button><button class="sm tog" id="mpShuf" title="Go on with another song, any order">Shuffle</button><button class="sm tog" id="mpLeds" title="The robot's LED strip follows the beat of the song">LEDs</button></div>
+        <div class="row"><label>Play on</label><div class="chips" id="mpOut"><button class="chip" data-o="here">This device</button><button class="chip" data-o="robot">Robot speaker</button></div></div>
+        <div class="row"><label>Volume</label><input type="range" id="mpVol" min="0" max="100" step="1" class="grow" aria-label="Volume"><span class="num2" id="mpVolTxt"></span></div>
+      </div>
+      <div class="plate still" id="dnPlate"><h2>Dance <small id="dnState"></small></h2>
+        <div class="dnbtns"><button id="dnTracks" aria-pressed="false">Tracks</button><button id="dnArm" aria-pressed="false">Arm + claws</button></div>
+        <p class="hint" id="dnSay"></p>
+        <div class="row"><label for="dnWild">How wild</label><input type="range" id="dnWild" min="1" max="5" step="1" value="1" class="grow"><span class="num2" id="dnWildTxt"></span></div>
+        <div class="row wrap"><label>Moves</label><button class="sm" id="dnEarly" title="All moves 20 ms earlier">Earlier</button><span class="num2" id="dnShift"></span><button class="sm" id="dnLate" title="All moves 20 ms later">Later</button><span class="hint">until they sit on the beat</span></div>
+        <div class="callout dnwarn"><span class="hint"><b>The robot really moves.</b> Put it on the floor with 1 m free on every side, cables off, claws empty, hands away from the arm. Start with the lowest setting.</span></div>
+      </div>
+      <div class="plate"><h2>Your songs <small id="mpCount"></small></h2><div class="mplist mine" id="mpMine"></div>
+        <p class="hint" id="mpTip" hidden>Tap <b>Edit</b> to give a song its own name and put it in a group.</p>
+        <div class="row wrap"><button id="mpAdd">Add songs</button><input type="file" id="mpFile" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" multiple hidden><span class="hint grow" id="mpUp">From this device to the Pi: MP3, WAV, M4A, OGG or FLAC, up to 15 minutes each.</span></div>
+      </div>
+      <div class="plate still" id="ssPlate"><h2>Song show <small id="ssState"></small></h2>
+        <p class="hint" id="ssNone">Lyrics, song and video become an animation on the robot's screen, with the LEDs in the same colours. Add a song first, or start with a video: its sound becomes the song.</p>
+        <div class="row" id="ssPick"><label for="ssSong">Song</label><select id="ssSong" class="grow"></select></div>
+        <div class="row" id="ssSavedRow" hidden><label>Saved shows</label><div class="chips" id="ssList"></div></div>
+        <div id="ssView" hidden>
+          <div class="fcscreen ssscreen"><canvas id="ssScreen" width="320" height="240" aria-label="Preview of the robot's screen"></canvas></div><canvas id="ssLeds" width="120" height="1" title="The robot's LED strip"></canvas>
+          <div class="ssparts" id="ssParts"></div>
+          <div id="ssTap" hidden><div class="ssl" id="ssL0"></div><div class="ssl cur" id="ssL1"></div><div class="ssl" id="ssL2"></div><button class="go" id="ssTapNow">Tap when this line begins</button><div class="row"><button class="sm" id="ssTapBack">One line back</button><button class="sm" id="ssTapEnd">Stop</button><span class="hint grow" id="ssTapAt"></span></div></div>
+          <div class="row wrap ssctl"><button class="go" id="ssPlay"><span class="a">Play the show</span><span class="b">Pause</span></button><button id="ssMix" title="Other scenes and colours for this song">Another mix</button><button id="ssEdit" title="Change the lyrics or the video">Lyrics and video</button><button class="sm" id="ssDel">Delete show</button></div>
+          <div class="row wrap ssctl"><button id="ssSave" title="Keeps the show as it is now in the memory of the Pi">Save</button><button class="sm" id="ssBack" title="As it was when you saved it" hidden>Back to the saved one</button><span class="hint grow" id="ssSaved"></span></div>
+          <div class="row ssctl"><label>Show</label><div class="chips" id="ssLook"><button class="chip" data-k="all">Face and scenes</button><button class="chip" data-k="face">Only the face</button><button class="chip" data-k="scenes">Without the face</button><button class="chip" data-k="video" title="The video and the LEDs, nothing else">Only the video</button></div></div>
+          <div class="row ssctl" id="ssStyleRow"><label>Video</label><div class="chips" id="ssStyle"><button class="chip" data-k="dots">Light dots</button><button class="chip" data-k="sharp" title="A real picture, 192 x 144 pixels, 10 a second">Sharp video</button></div></div>
+          <div class="row wrap ssctl" id="ssTiming"><label>Lyrics</label><button class="sm" id="ssEarly" title="All words 0.1 s earlier">Earlier</button><span class="num2" id="ssOff"></span><button class="sm" id="ssLate" title="All words 0.1 s later">Later</button><button class="sm" id="ssTapGo" title="Play the song once and tap at the start of every line">Tap the lyrics</button><span class="hint" id="ssTimes"></span></div>
+          <p class="hint" id="ssWords" hidden></p>
+          <p class="hint" id="ssOld" hidden>The robot needs the new firmware for this. Until then its face dances as before.</p>
+        </div>
+        <div id="ssForm" hidden>
+          <textarea id="ssText" class="sstext" spellcheck="false" placeholder="Paste the lyrics here, one line per row. Any language, Arabic too. With times ([00:12.50] at the start of each line, a .lrc file) they fit exactly." aria-label="Lyrics"></textarea>
+          <div class="row wrap"><button class="sm" id="ssTxt">Lyrics file</button><button class="sm" id="ssVid">Choose video</button><span class="hint grow" id="ssVidName"></span></div>
+          <div class="row wrap"><button class="go" id="ssMake">Make the show</button><button id="ssCancel" hidden>Cancel</button></div>
+        </div>
+        <div class="row wrap"><button class="sm" id="ssAddSong">Add a new song</button><button class="sm" id="ssAddVid" title="Takes the sound out of the video and makes the show">Start with a video</button><span class="hint grow" id="ssSay"></span></div>
+        <input type="file" id="ssTxtFile" accept=".lrc,.txt,.srt,.vtt,text/plain" hidden><input type="file" id="ssVidFile" accept="video/*,.mp4,.webm,.mov,.mkv" hidden><input type="file" id="ssNewVid" accept="video/*,.mp4,.webm,.mov,.mkv" hidden><input type="file" id="ssSongFile" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" hidden>
+      </div>
+      <div class="plate"><details class="tunes" id="mpTunes"><summary><h2>Built-in tunes <small></small></h2></summary><div class="mplist" id="mpList"></div></details></div>
+    </div>
+    <div class="col">
+      <div class="plate"><h2>Robot speaker <small id="spState">looking…</small></h2>
+        <div class="chips" id="spFx"></div>
+        <div class="row wrap"><button id="spTest" title="A rising tone, then a chord">Test the speaker</button><button class="sm" id="spLook" title="Look for the sound driver again">Look again</button></div>
+        <p class="hint" id="spWhy" hidden></p>
+        <div class="tune"><div class="row"><label>Sounds at run start / end</label><button class="sm tog" id="spEvents"></button></div>
+        <div class="row"><label>Music off during a run</label><button class="sm tog" id="spQuiet"></button></div>
+        <div class="row"><label>Say hello when it starts</label><button class="sm tog" id="spHello"></button></div></div>
+        <details class="wire" id="spWire"><summary>How to connect the amplifier</summary>
+          <p>For an I2S amplifier such as the MAX98357A. Robot off while you connect it.</p>
+          <table><tr><th>Amplifier</th><th>Pi pin</th></tr><tr><td>VIN</td><td>2 (5 V)</td></tr><tr><td>GND</td><td>6</td></tr><tr><td>BCLK</td><td>12 (GPIO18)</td></tr><tr><td>LRC</td><td>35 (GPIO19)</td></tr><tr><td>DIN</td><td>40 (GPIO21)</td></tr><tr><td>GAIN, SD</td><td>leave free</td></tr></table>
+          <p>The speaker goes on the two <b>+ &minus;</b> outputs of the amplifier. Never connect one of them to GND. Then double-click <b>speaker_setup.bat</b> on the laptop, once.</p></details>
+      </div>
+      <div class="plate"><h2>Party <small>lights + buzzer</small></h2><div class="chips moods" id="moods"></div>
+        <div class="row"><label>Song</label><select id="songSel" class="grow" title="Music of the party on the robot's buzzer (auto = each mood its own song)"></select><button class="sm" id="songHear" title="Listen to it here, in the browser">&#9654; here</button></div>
+        <div class="row"><button id="partyOff" title="Stop the party lights and the buzzer music">Stop the party</button></div></div>
+      <div class="plate tune"><h2>Jackpot and page sounds</h2>
+        <div class="row"><label>Sounds on this device</label><button class="sm tog" id="slSound">on</button></div>
+        <div class="row"><label>Win song</label><select id="slSong" class="grow"></select></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= WAR ================= -->
+<section class="screen" id="s-war" hidden>
+  <div class="plate warplate"><canvas id="warCv" aria-label="Space battle with Mort and Vita"></canvas>
+    <div class="warui"><button class="spin" id="warGo">START THE WAR</button><button id="warSkip" hidden>Next scene</button><button id="warEnd" hidden>End</button><button class="sm tog" id="warSnd">Sound</button></div>
+    <div class="warhint" id="warHint">Tap the battle to fire.</div></div>
+</section>
+</main>
+
+<!-- panels that travel to the tab you open -->
+<div id="park" hidden>
+  <div class="plate campanel" id="camPanel">
+    <div class="camtools"><div class="chips" id="views"></div>
+      <div class="chips"><button class="sm tog" id="showAll" title="Also draw the circles that were rejected, with the reason">Rejected</button><button class="sm" id="snapBtn" title="Save raw, depth and overlay images on the Pi">Snapshot</button><button class="sm tog" id="recBtn" title="Save raw + depth frames (4 per second, max 60 s) and what the detector found, to improve the detector">Record</button></div></div>
+    <div class="camwrap" id="camWrap"><img id="camImg" alt="" hidden><div class="msg" id="camMsg">connecting…</div><i class="cr a"></i><i class="cr b"></i><i class="cr c"></i><i class="cr d"></i></div>
+    <div class="camfoot"><span id="camState">OAK-D Lite</span></div>
+    <div class="row wrap" id="simRow" hidden><span class="badge">simulator</span><button class="sm" id="simSpread">Reset world</button><button class="sm" id="simPickup" title="One ball exactly where the claw grabs it, to try Teach pickup spot">Ball at the claw</button>
+      <select id="simField" title="Competition field for line following"><option value="">field…</option><option>f_tour</option><option>f_octagon</option><option>f_mat</option><option>f_edge</option><option>f_curves</option><option>f_corners</option><option>f_zigzag</option><option>f_corner_diag</option><option>f_cross_L</option><option>f_cross_R</option><option>f_side2_L</option><option>f_side2_R</option><option>f_T_L</option><option>f_T_R</option><option>f_T_red</option><option>f_X_red</option><option>f_greens</option><option>f_cross_S</option><option>f_dead</option><option>f_gap</option><option>f_obst</option><option>f_wall</option><option>f_aside</option><option>f_silver</option></select>
+      <button class="sm tog" id="simDip" title="Simulated switch 1">switch 1</button><span class="dim" id="simInfo"></span></div>
+  </div>
+  <div class="plate" id="servoPanel"><h2>Servos <small id="pcaState">PCA9685</small></h2><div id="servoRows"></div>
+    <div class="row"><button id="relaxAll">Relax all</button><span class="hint">Relax = no signal, the servo goes limp.</span></div></div>
+</div>
+
+<div id="banner" class="bigban" aria-live="assertive"></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<script src="/game/app.js"></script>
+<script src="/game/face.js" defer></script>
+<script src="/game/robot3d.js" defer></script>
+<script src="/game/mort.js" defer></script>
+<script src="/game/music.js" defer></script>
+<script src="/game/show.js" defer></script>
+<script src="/game/dance.js" defer></script>
+<script src="/game/war.js" defer></script>
+<script src="/game/casino.js" defer></script>
+</body>
+</html>

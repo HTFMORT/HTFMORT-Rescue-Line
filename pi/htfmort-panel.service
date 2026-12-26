@@ -1,0 +1,18 @@
+# Start the HTFMORT test panel automatically when the Pi boots.
+#   sudo cp htfmort-panel.service /etc/systemd/system/
+#   (edit User= and the paths below if your user is not "pi" or the folder is elsewhere. tools/pi_setup.sh writes this file for you)
+#   sudo systemctl daemon-reload && sudo systemctl enable --now htfmort-panel
+#   journalctl -u htfmort-panel -f      # see the log
+[Unit]
+Description=HTFMORT hardware test panel
+After=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/htfmort/pi
+ExecStart=/home/pi/htf-venv/bin/python /home/pi/htfmort/pi/server.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
