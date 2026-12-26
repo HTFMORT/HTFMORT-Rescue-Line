@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "STM32_SHIELD")(type "KiCad")(uri "${KIPRJMOD}/STM32_SHIELD.kicad_sym")(options "")(descr "Project symbols for STM32 SHIELD BOARD"))
+)

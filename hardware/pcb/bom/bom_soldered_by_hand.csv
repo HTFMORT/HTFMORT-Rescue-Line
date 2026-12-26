@@ -1,0 +1,10 @@
+Designators,Quantity,Value,Footprint,LCSC
+BZ1,1,Passive buzzer 5V 12x9.5,Buzzer_12x9.5RM7.6,C781870
+CN7,1,Header 2x10,PinHeader_2x10_P2.54mm_Vertical,C706900
+CN8,1,Header 2x08,PinHeader_2x08_P2.54mm_Vertical,C706898
+CN9,1,Header 2x15,PinHeader_2x15_P2.54mm_Vertical,C725887
+CN10,1,Header 2x17,PinHeader_2x17_P2.54mm_Vertical,C725889
+"J1, J13, J14, J15, J16, J17, J18, J19, J20, J21, J23, J24, J26, J27, J28, J29, J30, J31, J32, J33, J34, J35",22,KF128-2.54-3P,"TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal",C474921
+"J2, J9, J11, J12",4,KF128-2.54-2P,"TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal",C474920
+"J10, J22, J25, J36, J37, J38",6,KF128-2.54-5P,"TerminalBlock_Phoenix_MPT-0,5-5-2.54_1x05_P2.54mm_Horizontal",C474923
+"J44, J45",2,KF301-5.0-2P,"TerminalBlock_Phoenix_MKDS-1,5-2_1x02_P5.00mm_Horizontal",C474881
