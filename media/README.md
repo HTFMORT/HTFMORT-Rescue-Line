@@ -22,7 +22,7 @@ The full films are attached to the [media release](https://github.com/HTFMORT/HT
 | | | |
 |---|---|---|
 | <img src="images/photo_robot.jpg" alt="The robot on the desk"> | <img src="images/photo_lights.jpg" alt="The robot in the dark"> | <img src="images/cover.jpg" alt="Half 3D, half real"> |
-| December 12, first complete wiring | Lights | Half 3D, half real |
+| On the desk, December 12, 2026 | Lights | Half 3D, half real |
 
 ## Building it
 
