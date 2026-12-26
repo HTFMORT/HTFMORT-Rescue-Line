@@ -1,0 +1,27 @@
+# builds
+.pio/
+.vscode/
+__pycache__/
+*.pyc
+node_modules/
+
+# the robot's own data: taught poses, recordings, songs
+pi/config.json
+pi/logs/
+pi/snapshots/
+pi/music/
+
+# reports of the laptop tools (they contain network names)
+found_pi.txt
+pi_status.txt
+wifi_report.txt
+
+# KiCad working files
+*.kicad_prl
+*-backups/
+.history/
+fp-info-cache
+
+# system
+.DS_Store
+Thumbs.db

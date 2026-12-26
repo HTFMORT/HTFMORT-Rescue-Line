@@ -1,0 +1,15 @@
+* text=auto
+*.sh text eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.step -text -diff
+*.stl binary
+*.3mf binary
+*.onnx binary
+*.bin binary
+*.wasm binary
+*.kicad_pcb -diff linguist-generated
+*.kicad_sch -diff linguist-generated
+firmware/src/ui_art.c -diff linguist-generated
+firmware/src/ui_font_cp*.c -diff linguist-generated
+pi/static/game/robot3d.js -diff linguist-vendored
