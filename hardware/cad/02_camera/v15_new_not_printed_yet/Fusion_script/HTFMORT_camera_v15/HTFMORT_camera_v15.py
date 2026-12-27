@@ -31,9 +31,6 @@ PARAMETERS = [
     ('insert_low_d',   4.2,   'M3 heat-set insert: second diameter'),
     ('insert_depth',   7.0,   'M3 heat-set insert: total depth'),
     ('nut_m2',         4.4,   'M2 nut pocket, across flats'),
-    ('nut_m3',         5.8,   'M3 nut slot, across flats'),
-    ('nut_m3_h',       2.8,   'M3 nut slot, height'),
-    ('nut_floor',      3.0,   'plastic between the deck and the nut'),
     ('nut_m4',         7.3,   'M4 nut pocket, across flats'),
     # --- tilt axis (same place as before) and deck
     ('tilt_y',         -94.89, 'tilt axis, Y in the chassis'),
@@ -82,6 +79,8 @@ PARAMETERS = [
     ('front_y',        -111.9, 'front face of the frame'),
     ('rear_y',         -63.5, 'rear face of the frame'),
     ('wall_t',         4.0,   'front and rear wall'),
+    ('foot_floor',     4.0,   'plastic under the heads of the deck screws'),
+    ('head_room',      6.6,   'round hole for the head of a deck screw and the key'),
     ('foot_h',         10.0,  'height of the feet'),
 ]
 
@@ -206,32 +205,13 @@ BRAKE_Z = 2.3                                                   # brake screw: a
 BRAKE_A = math.degrees(math.asin(BRAKE_Z / 18.0))
 
 
-def nut_slot(k, name, u, v, d, side):
-    """M3 screw from below, nut pushed in from the side: the screw pulls the nut down onto the floor of its slot"""
-    p = k.p
-    w, r, s, o = p.nut_m3 * 0.5, p.nut_m3 * 0.57735, p.m3_hole * 0.5, 1.0
-    f = d + p.nut_floor
-    n = f + p.nut_m3_h
-    if side == 'left':
-        slot = [(u + r, v), (u + r * 0.5, v + w), (p.left_x - o, v + w), (p.left_x - o, v - w), (u + r * 0.5, v - w)]
-        step = Rect(u - s, u + s, v - w, v + w)
-    else:
-        b = p.rear_y + 7 + o
-        slot = [(u, v - r), (u + w, v - r * 0.5), (u + w, b), (u - w, b), (u - w, v - r * 0.5)]
-        step = Rect(u - w, u + w, v - s, v + s)
-    k.ext(name + ' screw M3', 'Z', d - 1, n, [Circ(u, v, p.m3_hole)], 'cut')
-    k.ext(name + ' nut slot', 'Z', f, n, [Poly(slot)], 'cut')
-    # room for the end of the screw, in two steps so that the roof of the slot prints without supports
-    k.ext(name + ' step', 'Z', n - 0.1, n + 0.2, [step], 'cut')
-    k.ext(name + ' screw end', 'Z', n, d + 8.4, [Rect(u - s, u + s, v - s, v + s)], 'cut')
-
-
 def frame(k):
     """one piece: two cheeks, front and rear wall, feet on the deck holes.  Prints as it stands, no supports"""
     p = k.p
     k.part('cam_frame')
     y, z, d = p.tilt_y, p.tilt_z, p.deck_top
-    at = lambda pts: Poly([(y + u, v if v is d else z + v) for u, v in pts])
+    t = d + p.foot_floor                                        # the heads of the deck screws stand on this
+    at = lambda pts: Poly([(y + u, v if v is d or v is t else z + v) for u, v in pts])
     f, r = p.front_y - y, p.rear_y - y                          # front and rear face, seen from the tilt axis
     xl, xr = p.left_x, p.servo_x + 0.1
     k.ext('left cheek', 'X', xl, xl + p.left_t, [at([(f, d), (f, -21), (-9, -6), (-8.4, 2.5), (-4, 8.2), (4, 8.2), (10, 5), (24.5, 3), (r, -4), (r, d)])], 'new')
@@ -249,14 +229,17 @@ def frame(k):
           [Poly([(xl, d), (xr + p.right_t, d), (xr + p.right_t, z - 10), (xr - 1, z - 10), (b + 5, z - 20), (b, z - 20), (b, low), (a, low), (a, z - 20), (a - 4, z - 20), (xl + p.left_t + 1, z - 10), (xl, z - 10)])])
     k.ext('left foot', 'Z', d, d + p.foot_h, [Octa(xl, xl + 9.4, p.front_y, y + 9, (0, 0, 4, 0))])
     k.ext('rear foot', 'Z', d, d + p.foot_h, [Octa(47.3, 80.4, p.rear_y - p.wall_t, p.rear_y + 7, (0, 0, 4, 4))])
-    for n, u, v in (('left front', 30.67, -102.27), ('left rear', 30.67, -92.27), ('rear 1', 52.8, -61.72), ('rear 2', 66.37, -61.72), ('rear 3', 74.37, -61.72)):
-        nut_slot(k, 'deck ' + n, u, v, d, 'left' if 'left' in n else 'back')
+    # five M3 screws from above, their nuts are under the deck
+    holes = (('left front', 30.67, -102.27), ('left rear', 30.67, -92.27), ('rear 1', 52.8, -61.72), ('rear 2', 66.37, -61.72), ('rear 3', 74.37, -61.72))
+    k.ext('deck screws M3', 'Z', d - 1, t + 1, [Circ(u, v, p.m3_hole) for n, u, v in holes], 'cut')
+    k.ext('room for the heads and the key', 'Z', t, z, [Circ(u, v, p.head_room) for n, u, v in holes[2:]], 'cut')
+    # opening in the left cheek: the two left screws and the L key go in from the side
+    g0, g1, top = -11.1, 6.4, -12.0
+    k.ext('opening for the two left screws', 'X', xl - 1, 34.2, [at([(g0, t), (g1, t), (g1, top - 4), (g1 - 4, top), (g0 + 4, top), (g0, top - 4)])], 'cut')
     m = (p.left_x + p.left_t + xr) * 0.5
     k.ext('cable gate in front', 'Y', p.front_y - 1, p.front_y + p.wall_t + 1, [Poly([(m - 11, d - 1), (m + 11, d - 1), (m + 11, d + 4), (m + 5, d + 10), (m - 5, d + 10), (m - 11, d + 4)])], 'cut')
-    # left: hinge sleeve and curved slot (stays empty, or a screw with a spring)
+    # left: hole for the hinge sleeve
     k.ext('hole for the hinge sleeve', 'X', xl - 1, xl + p.left_t + 1, [Circ(y, z, p.sleeve_hole)], 'cut')
-    slot = Arc(p.brake_r, p.m3_hole * 0.5 + 0.1, 25 - 90 + BRAKE_A, 75 - 90 + BRAKE_A)
-    k.ext('slot for a soft brake', 'X', xl - 1, xl + p.left_t + 1, [Poly([(y + u, z + v) for u, v in slot])], 'cut')
     # right: window for the servo, key slot for its horn, ear screws M2 with nuts on the inside
     h, o = p.servo_w * 0.5 + p.servo_play, p.servo_play
     n0, n1 = -(p.servo_off + o), p.servo_l - p.servo_off + o
@@ -616,10 +599,10 @@ class FusionKernel:
 
 
 # volume of each printed part in the tested model (mm3), used for the check at the end
-VOLUMES = {'cam_frame': 26558, 'cam_tray': 33760, 'hinge_sleeve': 272}
+VOLUMES = {'cam_frame': 24517, 'cam_tray': 33760, 'hinge_sleeve': 272}
 
 TITLE = 'HTFMORT camera support v15'
-TOTAL = 71                                                      # number of features, for the progress bar
+TOTAL = 53                                                      # number of features, for the progress bar
 
 
 def run(context):

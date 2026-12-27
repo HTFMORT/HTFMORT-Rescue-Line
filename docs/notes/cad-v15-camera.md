@@ -11,10 +11,11 @@ Seen in his video of Dec 27: small jerks, the servo whines, sometimes it turns a
 
 New:
 - `hinge_sleeve`, a small printed tube with a collar (outside 6.75, hole 4.3, 5.95 long + collar 11.6 x 1.6). M4x16 clamps it onto the tray, the frame turns freely around it (hole 7.2). The screw can be tight.
-- No brake screw. The curved slot stays empty, or takes M3x20 with a ball pen spring if the camera shakes while driving (idea, not tested).
-- Deck mount: 5 x M3x8 from below + 5 M3 nuts in side slots (Mohamed asked for nuts). The deck holes are 3.2 to 3.3 mm, so M4 does not go through.
+- No brake screw and no slot for it. The insert in the left ear of the tray is not used any more.
+- Deck mount as Mohamed asked: 5 x M3x10 **from above**, 5 M3 nuts under the deck. The deck holes are 3.2 to 3.3 mm, so M4 does not go through. Three screws stand free at the back. The two left deck holes are right under the left cheek, so the cheek has an opening there: screws and L key go in from the side.
+- Room checked for the heads, a 2.5 mm L key (18 mm short arm) and the nuts, also with the camera mounted. The two left screws are easier before the new arm base is on.
 - The printed tray stays. The old frame can stay too: drill its hinge hole to 7 mm, cut the bar off, use the sleeve.
-- Checked: 25 to 75 degrees in half-degree steps with the real screws, also with every printed wall 0.1 mm too thick, nothing touches. Sideways stiffness at the hinge 356 N/mm (before 532), at the servo 522 (573). Not checked: a real print of the new frame.
+- Checked: 25 to 75 degrees in half-degree steps with the real screws, also with every printed wall 0.1 mm too thick, nothing touches. Sideways stiffness at the hinge 250 N/mm (first version 532), at the servo 506 (573): a push of 5 N moves the hinge about 0.02 mm. Not checked: a real print of the new frame.
 - Use 68 to 112 on the slider: from 72 degrees on, tray and servo are only 0.1 to 0.35 mm apart.
 
 Two printed parts instead of five: `cam_frame` (one piece, two cheeks) and `cam_tray` (one piece, no lid). For the OAK-D Lite and the ES08MA servo.
@@ -36,7 +37,7 @@ The calculation gives the new frame 1.6 times the sideways stiffness of the old 
 - Left: M4x16 with captive nut, turning on the hinge sleeve (see above).
 - Right: the horn is screwed to the servo first, then both slide in through a key-shaped window. 2 x M3x10 from the back clamp the horn in the tray.
 - Tray: back 4.5 mm, so M4x10 (or M4x8) holds the camera.
-- Feet on 5 real deck holes, 5 x M3x8 from below + M3 nuts. At least 31 mm of free room under each hole.
+- Feet on 5 real deck holes, 5 x M3x10 from above + M3 nuts under the deck. At least 31 mm of free room under each hole.
 - 2 M3 inserts in the tray (horn clamp), 2 x M2x8 + nuts for the servo.
 - Prints without supports. PLA Silk+, 0.2 mm, 4 walls, 25 %.
 
