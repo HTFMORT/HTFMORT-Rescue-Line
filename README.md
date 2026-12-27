@@ -136,7 +136,8 @@ Then open <http://localhost:8080>.
 | Obstacles | Work in the simulator, not proven on the robot |
 | Ramps | The tracks still slip at the start of the climb |
 | Evacuation zone | First version, simulator only |
-| Arm v15 and camera mount v15 | Designed and checked in CAD, not printed yet |
+| Arm v15 | Designed and checked in CAD, not printed yet |
+| Camera mount v15 | Printed and tried: the hinge screw braked the servo. New frame with a hinge sleeve designed, not printed yet |
 
 ## Built with Claude
 

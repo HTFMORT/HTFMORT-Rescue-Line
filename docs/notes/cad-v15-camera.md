@@ -1,9 +1,26 @@
-# Camera support v15 (built Dec 26, 2026, not printed yet)
+# Camera support v15 (built Dec 26, 2026, changed Dec 28)
+
+Status Dec 28, 2026: the first version is printed and on the robot. The tray fits. The frame gets a reprint: the camera often did not turn.
+
+## Changed Dec 28: why it did not turn, and the fix
+Seen in his video of Dec 27: small jerks, the servo whines, sometimes it turns and sometimes not.
+- **My design mistake:** the M4 hinge screw and the M3 brake screw press on the frame. The ES08MA has about 16 to 20 N cm at standstill. Calculated (friction 0.3 assumed): M4 done up by hand brakes about 4 times that, the brake screw about 18 times, and from "touches" to "too tight" is less than one degree of screw turn.
+- Weight is not the problem: 103 g, 0.9 to 2.2 N cm. It always pulls the same way, so it already takes out the gear play and no brake is needed.
+- A stiff USB cable with a short free end can stop the servo too (estimated, not measured). Leave a loose loop of about 15 cm.
+- The leftover thin bar over the servo window (it broke in printing) carries nothing and can rub on the tray from about 25 degrees if it stands 1 to 2 mm too high. Removed.
+
+New:
+- `hinge_sleeve`, a small printed tube with a collar (outside 6.75, hole 4.3, 5.95 long + collar 11.6 x 1.6). M4x16 clamps it onto the tray, the frame turns freely around it (hole 7.2). The screw can be tight.
+- No brake screw. The curved slot stays empty, or takes M3x20 with a ball pen spring if the camera shakes while driving (idea, not tested).
+- Deck mount: 5 x M3x8 from below + 5 M3 nuts in side slots (Mohamed asked for nuts). The deck holes are 3.2 to 3.3 mm, so M4 does not go through.
+- The printed tray stays. The old frame can stay too: drill its hinge hole to 7 mm, cut the bar off, use the sleeve.
+- Checked: 25 to 75 degrees in half-degree steps with the real screws, also with every printed wall 0.1 mm too thick, nothing touches. Sideways stiffness at the hinge 356 N/mm (before 532), at the servo 522 (573). Not checked: a real print of the new frame.
+- Use 68 to 112 on the slider: from 72 degrees on, tray and servo are only 0.1 to 0.35 mm apart.
 
 Two printed parts instead of five: `cam_frame` (one piece, two cheeks) and `cam_tray` (one piece, no lid). For the OAK-D Lite and the ES08MA servo.
 
 ## Files
-- Laptop: `hardware/cad/02_camera/v15_new_not_printed_yet`: `HTFMORT_camera_v15_print.3mf`, STL, STEP, Fusion script, `HOW_TO.txt`, `assembly.png`
+- Laptop: `hardware/cad/02_camera/v15_new_not_printed_yet`: `HTFMORT_camera_reprint_frame_and_sleeves.3mf`, `HTFMORT_camera_sleeves_only.3mf`, `HTFMORT_camera_v15_print.3mf` (everything), STL, STEP, Fusion script, `HOW_TO.txt`, `assembly.png`, `whats_new.png`
 - Whole robot v17 (arm v15, speaker box v1, camera support v15): a separate archive (it contains the makers' models)
 - `3D ROBOT PARTS` is the clean folder for all printed parts.
 
@@ -16,22 +33,22 @@ Measured in his video of Dec 26 (hand held, so only roughly): pushing with a fin
 The calculation gives the new frame 1.6 times the sideways stiffness of the old mast (only the printed part, same material, held at its screws).
 
 ## New design
-- Left: M4x16 tilt screw with captive nut + brake screw M3x12 with washer in a curved slot. A little friction takes out the play. Never lock it while the servo is powered.
+- Left: M4x16 with captive nut, turning on the hinge sleeve (see above).
 - Right: the horn is screwed to the servo first, then both slide in through a key-shaped window. 2 x M3x10 from the back clamp the horn in the tray.
 - Tray: back 4.5 mm, so M4x10 (or M4x8) holds the camera.
-- Feet on 5 real deck holes, 5 x M3x8 from below. At least 31 mm of free room under each hole.
-- 8 M3 inserts, 2 x M2x8 + nuts for the servo.
+- Feet on 5 real deck holes, 5 x M3x8 from below + M3 nuts. At least 31 mm of free room under each hole.
+- 2 M3 inserts in the tray (horn clamp), 2 x M2x8 + nuts for the servo.
 - Prints without supports. PLA Silk+, 0.2 mm, 4 walls, 25 %.
 
 ## Checked in the model
-- Tilt 25 to 75 degrees free, the curved slot is the stop. With the horn put on at 90 that is about 65 to 115 on the servo.
+- Tilt 25 to 75 degrees free, then the tray meets the frame or the servo. With the horn put on at 90 that is about 65 to 115 on the servo.
 - Manufacturer's camera model in the tray: no overlap, M4 holes within 0.1 mm.
 - Both arms (v14, v15) from -90 to +55: smallest gap 7 mm. Nothing touches on the rest of the robot.
 - STL and 3MF closed. Fusion script tested only with the stand-in, also with 26 changed sizes.
 - Not checked: a real print, the real Fusion. The gear bump of the servo is taken from a photo.
 
 ## After mounting
-Teach again: both camera poses (`cam_collect`, `cam_line`) and the pickup spot. Set the limits of "Camera tilt" (`cam_tilt` in the Pi's config.json, now 0 to 180) to about 65 and 115, after finding the real ends slowly.
+Teach again: both camera poses (`cam_collect`, `cam_line`) and the pickup spot. Set the limits of "Camera tilt" (`cam_tilt` in the Pi's config.json, now 0 to 180) to about 68 and 112, after finding the real ends slowly.
 
 ## Measured (chassis coordinates)
 - Pivot axis y -94.89, z 178.85, same as before.

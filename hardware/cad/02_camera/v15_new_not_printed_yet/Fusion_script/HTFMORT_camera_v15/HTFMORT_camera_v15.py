@@ -31,12 +31,18 @@ PARAMETERS = [
     ('insert_low_d',   4.2,   'M3 heat-set insert: second diameter'),
     ('insert_depth',   7.0,   'M3 heat-set insert: total depth'),
     ('nut_m2',         4.4,   'M2 nut pocket, across flats'),
+    ('nut_m3',         5.8,   'M3 nut slot, across flats'),
+    ('nut_m3_h',       2.8,   'M3 nut slot, height'),
+    ('nut_floor',      3.0,   'plastic between the deck and the nut'),
     ('nut_m4',         7.3,   'M4 nut pocket, across flats'),
     # --- tilt axis (same place as before) and deck
     ('tilt_y',         -94.89, 'tilt axis, Y in the chassis'),
     ('tilt_z',         178.85, 'tilt axis, height in the chassis'),
     ('deck_top',       140.23, 'top of the upper deck'),
-    ('axis_hole',      4.15,  'hole for the M4 tilt screw (tight on purpose)'),
+    ('axis_hole',      4.15,  'tray: hole for the M4 tilt screw (tight on purpose)'),
+    ('sleeve_d',       6.75,  'hinge sleeve: outside diameter, the tray turns on it'),
+    ('sleeve_hole',    7.2,   'frame: hole the hinge sleeve turns in'),
+    ('sleeve_play',    0.25,  'hinge sleeve: how much longer than the cheek is thick, so the screw never brakes'),
     # --- camera OAK-D Lite
     ('cam_mid',        66.5,  'middle of the camera, X'),
     ('cam_w',          91.0,  'camera width'),
@@ -53,10 +59,10 @@ PARAMETERS = [
     ('tray_back',      4.5,   'thickness of the back (M4 x 8 or M4 x 10 fit)'),
     ('tray_rim',       2.8,   'thickness of the rim around the camera'),
     ('tray_lip',       0.6,   'the rim stands this far in front of the glass'),
-    # --- left side: tilt screw and brake
+    # --- left side: hinge and end stop
     ('left_x',         26.5,  'left cheek, outer face'),
     ('left_t',         5.5,   'left cheek, thickness'),
-    ('brake_gap',      0.2,   'gap between cheek and tray, closed by the brake screw'),
+    ('brake_gap',      0.2,   'gap between cheek and tray'),
     ('ear_t',          8.0,   'left ear of the tray, thickness'),
     ('brake_r',        18.0,  'tilt axis to the brake screw'),
     # --- right side: servo ES08MA
@@ -200,6 +206,26 @@ BRAKE_Z = 2.3                                                   # brake screw: a
 BRAKE_A = math.degrees(math.asin(BRAKE_Z / 18.0))
 
 
+def nut_slot(k, name, u, v, d, side):
+    """M3 screw from below, nut pushed in from the side: the screw pulls the nut down onto the floor of its slot"""
+    p = k.p
+    w, r, s, o = p.nut_m3 * 0.5, p.nut_m3 * 0.57735, p.m3_hole * 0.5, 1.0
+    f = d + p.nut_floor
+    n = f + p.nut_m3_h
+    if side == 'left':
+        slot = [(u + r, v), (u + r * 0.5, v + w), (p.left_x - o, v + w), (p.left_x - o, v - w), (u + r * 0.5, v - w)]
+        step = Rect(u - s, u + s, v - w, v + w)
+    else:
+        b = p.rear_y + 7 + o
+        slot = [(u, v - r), (u + w, v - r * 0.5), (u + w, b), (u - w, b), (u - w, v - r * 0.5)]
+        step = Rect(u - w, u + w, v - s, v + s)
+    k.ext(name + ' screw M3', 'Z', d - 1, n, [Circ(u, v, p.m3_hole)], 'cut')
+    k.ext(name + ' nut slot', 'Z', f, n, [Poly(slot)], 'cut')
+    # room for the end of the screw, in two steps so that the roof of the slot prints without supports
+    k.ext(name + ' step', 'Z', n - 0.1, n + 0.2, [step], 'cut')
+    k.ext(name + ' screw end', 'Z', n, d + 8.4, [Rect(u - s, u + s, v - s, v + s)], 'cut')
+
+
 def frame(k):
     """one piece: two cheeks, front and rear wall, feet on the deck holes.  Prints as it stands, no supports"""
     p = k.p
@@ -224,18 +250,21 @@ def frame(k):
     k.ext('left foot', 'Z', d, d + p.foot_h, [Octa(xl, xl + 9.4, p.front_y, y + 9, (0, 0, 4, 0))])
     k.ext('rear foot', 'Z', d, d + p.foot_h, [Octa(47.3, 80.4, p.rear_y - p.wall_t, p.rear_y + 7, (0, 0, 4, 4))])
     for n, u, v in (('left front', 30.67, -102.27), ('left rear', 30.67, -92.27), ('rear 1', 52.8, -61.72), ('rear 2', 66.37, -61.72), ('rear 3', 74.37, -61.72)):
-        insert(k, 'deck screw ' + n, 'Z', u, v, d, 1)
+        nut_slot(k, 'deck ' + n, u, v, d, 'left' if 'left' in n else 'back')
     m = (p.left_x + p.left_t + xr) * 0.5
     k.ext('cable gate in front', 'Y', p.front_y - 1, p.front_y + p.wall_t + 1, [Poly([(m - 11, d - 1), (m + 11, d - 1), (m + 11, d + 4), (m + 5, d + 10), (m - 5, d + 10), (m - 11, d + 4)])], 'cut')
-    # left: tilt screw M4 and curved slot for the brake screw
-    k.ext('tilt screw M4', 'X', xl - 1, xl + p.left_t + 1, [Circ(y, z, p.axis_hole)], 'cut')
+    # left: hinge sleeve and curved slot (stays empty, or a screw with a spring)
+    k.ext('hole for the hinge sleeve', 'X', xl - 1, xl + p.left_t + 1, [Circ(y, z, p.sleeve_hole)], 'cut')
     slot = Arc(p.brake_r, p.m3_hole * 0.5 + 0.1, 25 - 90 + BRAKE_A, 75 - 90 + BRAKE_A)
-    k.ext('brake slot', 'X', xl - 1, xl + p.left_t + 1, [Poly([(y + u, z + v) for u, v in slot])], 'cut')
+    k.ext('slot for a soft brake', 'X', xl - 1, xl + p.left_t + 1, [Poly([(y + u, z + v) for u, v in slot])], 'cut')
     # right: window for the servo, key slot for its horn, ear screws M2 with nuts on the inside
     h, o = p.servo_w * 0.5 + p.servo_play, p.servo_play
     n0, n1 = -(p.servo_off + o), p.servo_l - p.servo_off + o
     put = lambda pts: Poly([(y + u, z + v) for u, v in pts])
     k.ext('servo window', 'X', xr - 1, xr + p.right_t + 1, [put([q(n0, -h), q(n1, -h), q(n1, h), q(n0, h)])], 'cut')
+    # the window stays open at the top: a bar there would have to start in the air
+    k.ext('servo window open at the top', 'X', xr - 1, xr + p.right_t + 1, [put([q(n0 - 0.1, h - 0.1), q(n1, h - 0.1), q(n1, h + 9), q(n0 - 0.1, h + 9)])], 'cut')
+    k.ext('no thin tip beside the window', 'X', xr - 1, xr + p.right_t + 1, [put([q(n0 - 9, 3.6), q(n0 + 0.1, 3.6), q(n0 + 0.1, h + 9), q(n0 - 9, h + 9)])], 'cut')
     g = lambda l, w: turn(l, w, TILT - 90)
     k.ext('key slot for the horn', 'X', xr - 1, xr + p.right_t + 1, [put([g(0, -4.4), g(p.horn_tip - 1.5, -4.4), g(p.horn_tip + 1, -2), g(p.horn_tip + 1, 2), g(p.horn_tip - 1.5, 4.4), g(0, 4.4)])], 'cut')
     ears = [q(-p.servo_s1, 0), q(p.servo_s2, 0)]
@@ -284,6 +313,17 @@ def tray(k):
         insert(k, 'clamp insert ' + n, 'Z', 71.75, v, zb, -1)
 
 
+def sleeve(k):
+    """hinge sleeve: the M4 screw presses it onto the tray, the frame turns freely around it.  Prints standing on its flange"""
+    p = k.p
+    k.part('hinge_sleeve', True)
+    b = p.left_x + p.left_t + p.brake_gap                       # touches the ear of the tray
+    a = p.left_x - p.sleeve_play                                # inside of the flange
+    k.ext('sleeve', 'X', a - 0.5, b, [Circ(0, 0, p.sleeve_d)], 'new')
+    k.ext('flange', 'X', a - 1.6, a, [Circ(0, 0, 11.6)])
+    k.ext('screw M4', 'X', a - 3, b + 1, [Circ(0, 0, 4.3)], 'cut')
+
+
 def hardware(k):
     """the bought parts, only to look at"""
     p = k.p
@@ -310,6 +350,7 @@ def hardware(k):
 def build_all(k):
     frame(k)
     tray(k)
+    sleeve(k)
     hardware(k)
 
 
@@ -575,10 +616,10 @@ class FusionKernel:
 
 
 # volume of each printed part in the tested model (mm3), used for the check at the end
-VOLUMES = {'cam_frame': 27340, 'cam_tray': 33760}
+VOLUMES = {'cam_frame': 26558, 'cam_tray': 33760, 'hinge_sleeve': 272}
 
 TITLE = 'HTFMORT camera support v15'
-TOTAL = 56                                                      # number of features, for the progress bar
+TOTAL = 71                                                      # number of features, for the progress bar
 
 
 def run(context):
@@ -637,7 +678,7 @@ def run(context):
         bar.hide()
         bar = None
         app.activeViewport.fit()
-        msg = 'Done: frame and tray to print + the bought parts for reference (REF_...).\n\nChange sizes in Modify > Change Parameters.'
+        msg = 'Done: frame, tray and hinge sleeve to print + the bought parts for reference (REF_...).\n\nChange sizes in Modify > Change Parameters.'
         if bad:
             msg += '\n\nCHECK THESE, they differ from the tested model (send me a photo of this window):\n' + '\n'.join(bad)
         elif bad is not None:

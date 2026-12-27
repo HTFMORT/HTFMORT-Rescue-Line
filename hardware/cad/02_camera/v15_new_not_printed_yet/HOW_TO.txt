@@ -1,41 +1,46 @@
-HTFMORT camera support v15  (OAK-D Lite + ES08MA servo, two printed parts)
+HTFMORT camera support v15, changed Dec 28, 2026  (OAK-D Lite + ES08MA servo, two printed parts + one small sleeve)
 
-PRINT   HTFMORT_camera_v15_print.3mf   already turned the right way, no supports. Bambu A1, PLA Silk+: 0.2 mm layers, 4 walls, 25 % infill.
+WHAT CHANGED, AND WHY
+ The camera often did not turn. The hinge screw and the brake screw pressed on the frame. Done up by hand they brake
+ many times harder than the small servo can push (calculated). A design mistake, not a building mistake.
+ - Hinge sleeve: the M4 screw now presses on a small sleeve. The frame turns freely on it, so the screw can be tight.
+ - No brake screw any more. The curved slot stays empty.
+ - The thin bar over the servo is gone (it broke while printing and could rub on the tray).
+ - The frame is held by 5 M3 screws and 5 M3 nuts instead of inserts.
+
+PRINT   Everything is already turned the right way, no supports. Bambu A1, PLA Silk+: 0.2 mm layers, 4 walls, 25 % infill.
+        HTFMORT_camera_reprint_frame_and_sleeves.3mf   you already have the tray: print this one
+        HTFMORT_camera_sleeves_only.3mf                you keep the old frame (drill its hinge hole to 7 mm and cut the bar off)
+        HTFMORT_camera_v15_print.3mf                   everything, tray too
+        The sleeves are tiny: use a brim if they come loose. One is a spare.
 MODIFY  Fusion script in the folder Fusion_script/HTFMORT_camera_v15 (Utilities > Scripts and Add-Ins > + > Script from my computer > this folder > Run).
         Run it inside the robot design: the support appears at its place. Sizes: Modify > Change Parameters.
-STEP    cam_frame.step, cam_tray.step   chassis coordinates, tray tilted 50 degrees down.
+STEP    cam_frame.step, cam_tray.step, hinge_sleeve.step   chassis coordinates, tray tilted 50 degrees down.
 
-WHY THE OLD ONE MOVED
- - The two tilt points were only 21 mm apart, for a camera 91 mm wide. Now 51 mm.
- - The servo gears and the horn have play, and nothing took it out. Now a brake screw does, and two screws clamp the horn.
- - The centre screw of the horn could not be reached. Now the horn is screwed to the servo before the servo goes in.
- - The camera screws were too long and stopped in the thread before they held the camera. Now the back is 4.5 mm thick: M4x10 fits (M4x8 too).
- - Five printed parts. Now two.
+SCREWS  5 x M3x8 + 5 M3 nuts deck (M3x10 fits too, not longer) - 1 x M4x16 + M4 nut hinge - 2 x M3x10 + 2 M3 inserts horn clamp
+        2 x M4x10 camera - 2 x M2x8 + nuts servo (not longer) - the small centre screw that comes with the servo
+        The insert in the left ear of the tray is not used any more. Leave it.
 
-SCREWS  8 M3 heat-set inserts (5 feet, 1 left ear, 2 right ear)
-        5 x M3x8 deck - 1 x M3x12 + washer brake - 2 x M3x10 horn clamp - 1 x M4x16 + M4 nut tilt axis - 2 x M4x10 camera - 2 x M2x8 + nuts servo
-        + the small centre screw that comes with the servo
-
-ASSEMBLY (on the table, the deck comes last; picture: assembly.png)
+ASSEMBLY (on the table, the deck comes last; pictures: assembly.png, whats_new.png)
  0. On the robot page set "Camera tilt" to 90 and leave the servo there. Then switch the robot off.
- 1. Press the inserts: 5 in the feet from below, 1 in the outside of the left ear, 2 in the back of the right ear.
-    Press the two M2 nuts in the inside of the right cheek and the M4 nut in the left ear.
+ 1. Try the sleeve in the hinge hole of the frame: it must turn by itself. If not, run a 7 mm drill through the hole.
+    Push the 5 M3 nuts into their slots: 2 on the left side, 3 at the back. Two M2 nuts in the inside of the right cheek, the M4 nut in the left ear of the tray.
  2. Camera into the tray from the front, 2 x M4x10 from the back. Plug in the USB cable.
- 3. Tray between the cheeks, M4x16 from the left. Just tight enough that the ear touches the cheek.
+ 3. Tray between the cheeks. Sleeve from the left through the frame, M4x16 through the sleeve into the nut. Tight, by hand.
+    TEST: hold the frame and let go of the camera. It must fall down by its own weight. If it doesn't, stop and find what rubs.
  4. Put the horn on the servo so that it points along the slot in the right cheek (camera about 50 degrees down), and fix it with its centre screw.
     Push servo and horn together through the right cheek into the tray. 2 x M2x8.
- 5. Horn clamp: 2 x M3x10 from the back, only until they touch the horn, then a quarter turn. The heads may stand a little proud.
- 6. Brake: M3x12 with washer through the curved slot. Tighten until you can't wiggle the camera by hand but the servo still moves it easily.
-    If the servo hums, loosen it a quarter turn. Never lock it completely while the servo is powered.
- 7. Take all four old camera mounts off the deck. The new frame stands straight on the deck and uses the same holes.
-    Leave the old ARM mounts on: the new arm base is screwed onto them.
-    Screw the frame to the upper deck: 5 x M3x8 from below, short end of the 2.5 mm L key (at least 31 mm of room under each hole).
-    USB cable through the gap at the back, one zip tie through the two small slots.
+ 5. Horn clamp: 2 x M3x10 from the back, only until they touch the horn, then a quarter turn.
+ 6. Take all four old camera mounts off the deck. Leave the old ARM mounts on: the new arm base is screwed onto them.
+    Put the frame on the deck, 5 x M3x8 from below with the 2.5 mm L key. A drop of nail polish on each screw end keeps it from coming loose.
+ 7. USB cable: a long, loose loop between the camera and the first zip tie, 15 cm if you can. A stiff cable with a short loop can stop the servo too.
 
 AFTERWARDS ON THE ROBOT PAGE
- - The camera can tilt from 25 to 75 degrees down, that is about 65 to 115 on the servo. Move slowly at first and stop before the end of the slot.
- - Teach again: both camera poses (collect and line) and the pickup spot. The old numbers are wrong with the new support.
+ - Keep "Camera tilt" between 68 and 112 (28 to 72 degrees down). Outside of 65 to 115 the tray hits the frame or the servo, and a blocked servo gets hot.
+ - Teach again: both camera poses (collect and line) and the pickup spot.
+ - Only if the camera shakes while driving: M3x20 + washer + the spring of a ball pen through the curved slot into the insert of the tray, spring only half pressed.
 
 CHECKED IN THE MODEL
- Tilt 25 to 75 without touching, manufacturer's camera model in the tray, both arms (v14, v15) from fully up to fully down, all parts of the robot nearby.
- Not checked: a real print, and the script in the real Fusion (only in a stand-in). The gear bump of the servo is measured from a photo.
+ Tilt 25 to 75 in half-degree steps with the real screws, also with every printed wall 0.1 mm too thick: nothing touches.
+ Not checked: a real print of the new frame and sleeve, and the script in the real Fusion (only in a stand-in).
+ The friction and the stiffness of the USB cable are assumed values, not measured.
