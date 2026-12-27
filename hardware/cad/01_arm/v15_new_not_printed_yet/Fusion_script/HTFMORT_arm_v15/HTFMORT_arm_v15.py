@@ -215,6 +215,9 @@ def arm_base(k):
     k.ext('head recess open side 3', 'Z', zf - 1.5, zf + 1, [Rect(-35.8, -29.6, -1.15, 3)], 'cut')
     k.ext('head recess open side 4', 'Z', zf - 1.5, zf + 1, [Rect(-25.8, -19.6, -1.15, 3)], 'cut')
     k.ext('hex key groove', 'Z', 0, 40, [Circ(-7.0, -5.15, 4)], 'cut')
+    # zip ties hold the servo plugs flat on the back of the plate, above the servo
+    for n, x in (('rear', -30.0), ('middle', -16.0), ('front', 10.0)):
+        k.ext('zip tie slots ' + n, 'Y', yb - 1, yf + 1, [Rect(x - 1.6, x + 1.6, 14.6, 16.6), Rect(x - 1.6, x + 1.6, 26.6, 28.6)], 'cut')
 
 
 def arm_spine(k):
@@ -232,9 +235,10 @@ def arm_spine(k):
     # posts that carry the cover
     for n, x, z in POSTS + [REAR_POST]:
         k.ext('post ' + n, 'Y', YO - 0.5, p.cover_in, [Circ(x, z, 7)])
-    for n, x, z in POSTS:
-        s = 1 if z > 0 else -1
-        k.ext('post rib ' + n, 'X', x - 1.5, x + 1.5, [Poly([(YO - 0.5, z), (YO - 0.5, H * s), (YO + 4.4, H * s), (YO + 6, (H - 1.6) * s), (YO + 6, z)])])
+    # more plastic around the heat-set inserts, on the sides where the piston leaves room
+    for n, x0, x1, z0, z1 in (('front low', 42.4, 51.6, -18.5, -10.8), ('rear low', 14.5, 22.6, -18.5, -10.8),
+                              ('front top', 42.4, 51.6, 10.8, 18.5), ('rear top', 14.5, 22.6, 10.8, 18.5), ('shoulder', -15.6, -6.4, -17, -7.4)):
+        k.ext('post block ' + n, 'Y', YO - 0.5, p.cover_in, [Octa(e(x0), e(x1), e(z0), e(z1), (4.3, 1.6, 1.6, 1.6) if n == 'shoulder' else 1.6)])
     # guide for the slide rail
     g, ry, rz = p.slide_gap, p.rail_y, p.rail_z
     k.ext('rail guide', 'Y', F, ry + p.rail_w + g + 1.8, [Octa(e(62), e(102), e(17), rz + p.rail_h + g + 2.1, (0, 0, 3, 3))])
@@ -248,7 +252,8 @@ def arm_spine(k):
     k.ext('CENTRE SCREW M3 (spine + horn + servo)', 'Y', F, 12, [Circ(0, 0, p.m3_hole)], 'cut')
     k.ext('centre screw head', 'Y', p.pad_out - 1.4, 12, [Circ(0, 0, p.m3_head)], 'cut')
     m = p.m3_hole * 0.5
-    k.ext('slot for the horn arm screws M3', 'Y', F, 12, [Octa(-m, m, 11.5 - m, p.horn_tip + 0.4 + m, 1)], 'cut')
+    k.ext('slot for the horn arm screw M3', 'Y', F, 12, [Octa(-m, m, 11.5 - m, p.horn_tip + 0.4 + m, 1)], 'cut')
+    k.ext('flat seat for the horn arm screw', 'Y', p.horn_top + 2, 12, [Octa(e(-3.3), e(3.3), e(16.3), p.horn_tip + 3.4, 1.4)], 'cut')
     k.ext('space for the piston cable gland', 'Z', 4.5, 13.5, [Rect(10.6, 13, 8.4, 12)], 'cut')
     # --- rear bracket holes
     k.ext('REAR BRACKET side nut M4', 'Y', p.pad_out - 3.1, 12, [Hex(p.nut_m4, xr, 0)], 'cut')
@@ -289,19 +294,19 @@ def arm_carriage(k):
         k.ext('stiffening rail ' + n, 'Y', a, b, [Poly([(xb + 4.5, zt - 1), (xf - 3.5, zt - 1), (xf - 3.5, zt), (xf - 7.7, zt + 4.2), (xb + 8.7, zt + 4.2), (xb + 4.5, zt)])])
     k.ext('yoke web', 'X', xb, xb + 5.2, [Rect(y0, y1, zb, 6.5)])
     k.ext('yoke boss', 'X', xb + 5, xb + 9.6, [Rect(y - 4, y + 4, zb, 6.5)])
-    xc = p.eye_front_x - 4.8
+    xc = p.eye_front_x - 6
     for n, a, b in (('inner', y0, y - w), ('outer', y + w, y1)):
         k.ext('yoke cheek ' + n, 'Y', a, b, [Poly([(xc, zb), (xb + 1, zb), (xb + 1, 6.5), (xc + 3.6, 6.5), (xc, 2.9)])])
     ry = p.rail_y + p.rail_w
     zt2 = p.rail_z + p.rail_h
-    k.ext('post for the slide rail', 'X', xb, xb + 7, [Poly([(ry, 6), (ry + 8.6, 6), (ry + 8.6, zt2 - 1), (ry + 7.6, zt2), (ry, zt2)])])
+    k.ext('post for the slide rail', 'X', xb, xb + 8.4, [Poly([(ry, 6), (ry + 8.6, 6), (ry + 8.6, zt2 - 1), (ry + 7.6, zt2), (ry, zt2)])])
     # --- front bracket holes
     insert(k, 'front bracket base insert', 'X', y, 0, xb, 1)
     xe = p.eye_front_x
     k.ext('FRONT BRACKET side bolt M4', 'Y', y0 - 1, y1 + 1, [Circ(xe, 0, p.m4_hole + 0.4)], 'cut')
     k.ext('FRONT BRACKET side nut M4', 'Y', y0 - 1, y0 + p.nut_m4_h, [Hex(p.nut_m4 + 0.4, xe, 0)], 'cut')
-    for n, z in (('low', zt2 - 13.5), ('top', zt2 - 3.5)):
-        insert(k, 'slide rail insert ' + n, 'Y', xb + 3.5, z, ry, 1)
+    for n, z in (('low', zt2 - 13.2), ('top', zt2 - 4.2)):
+        insert(k, 'slide rail insert ' + n, 'Y', xb + 4.2, z, ry, 1)
     # --- claw servos
     g, d = p.servo_gap, (p.es_ears - p.es_len) * 0.5
     for n, s in (('left', -1), ('right', 1)):
@@ -311,6 +316,8 @@ def arm_carriage(k):
         for q, x in (('rear', x0 - d), ('front', x1 + d)):
             k.ext('claw servo screw M2 %s %s' % (n, q), 'Z', zb - 1, zt + 1, [Circ(x, yc, p.m2_hole)], 'cut')
             k.ext('claw servo nut M2 %s %s' % (n, q), 'Z', zt - p.nut_m2_h, zt + 1, [Hex(p.nut_m2, x, yc)], 'cut')
+    for n, a, b in (('left', y - 16.6, y - 13.2), ('right', y + 13.2, y + 16.6)):
+        k.ext('zip tie slot ' + n, 'Z', zb - 1, zt + 1, [Rect(xb + 6, xb + 9.2, a, a + 1.8) if n == 'left' else Rect(xb + 6, xb + 9.2, b - 1.8, b)], 'cut')
     k.ext('cable hole (3-pin plug fits)', 'Z', zb - 1, zt + 1, [Rect(x0 + 1.25, x0 + 10.75, y - 1.95, y + 1.95)], 'cut')
 
 
@@ -319,10 +326,10 @@ def arm_rail(k):
     xb, a, b = p.yoke_x, p.rail_y, p.rail_y + p.rail_w
     z0, z1 = p.rail_z, p.rail_z + p.rail_h
     k.part('arm_3b_slide_rail')
-    k.ext('rail', 'Y', a, b, [Poly([(14, z0 + 1), (15, z0), (xb - 11, z0), (xb, z0 - 11), (xb + 7, z0 - 11), (xb + 7, z1), (15, z1), (14, z1 - 1)])], 'new')
-    for n, z in (('low', z1 - 13.5), ('top', z1 - 3.5)):
-        k.ext('screw M3 ' + n, 'Y', a - 1, b + 1, [Circ(xb + 3.5, z, p.m3_hole)], 'cut')
-        k.ext('screw head ' + n, 'Y', a - 1, a + 2, [Circ(xb + 3.5, z, p.m3_head)], 'cut')
+    k.ext('rail', 'Y', a, b, [Poly([(14, z0 + 1), (15, z0), (xb - 11, z0), (xb, z0 - 11), (xb + 8.4, z0 - 11), (xb + 8.4, z1), (15, z1), (14, z1 - 1)])], 'new')
+    for n, z in (('low', z1 - 13.2), ('top', z1 - 4.2)):
+        k.ext('screw M3 ' + n, 'Y', a - 1, b + 1, [Circ(xb + 4.2, z, p.m3_hole)], 'cut')
+        k.ext('screw head ' + n, 'Y', a - 1, a + 2, [Circ(xb + 4.2, z, p.m3_head)], 'cut')
 
 
 def arm_shell(k, s):
@@ -724,15 +731,15 @@ class FusionKernel:
 
 
 # volume of each printed part in the tested model (mm3), used for the check at the end
-VOLUMES = {'arm_base': 33488, 'arm_1_spine': 24270, 'arm_2_cover': 9152, 'arm_3_carriage': 6642,
-           'arm_3b_slide_rail': 4608, 'arm_4_shell_left': 16688, 'arm_5_shell_right': 16688}
+VOLUMES = {'arm_base': 33277, 'arm_1_spine': 26169, 'arm_2_cover': 9152, 'arm_3_carriage': 6976,
+           'arm_3b_slide_rail': 4734, 'arm_4_shell_left': 16688, 'arm_5_shell_right': 16688}
 
 # where the arm sits on the robot (chassis file coordinates): shoulder shaft, arm pointing to the front (-Y of the chassis)
 ROBOT_POS = (-16.85, -125.0, 176.2)
 
 
 TITLE = 'HTFMORT arm v15'
-TOTAL = 185                                                     # number of features, for the progress bar
+TOTAL = 192                                                     # number of features, for the progress bar
 
 
 def run(context):

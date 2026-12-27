@@ -24,3 +24,12 @@ Kept as it is. The base stands on the old arm mounts (round or rails), all five 
 - Arm swept from -90 to +55 degrees over the round mounts and the new camera support: nothing touches, smallest gap 3.3 mm (4.3 mm at 50).
 - Calculated with the servo at its limit (4 Nm): the new base moves half as much as the v14 base, highest stress 11 instead of 20 MPa. Printed part only, not measured.
 - Two print files, already turned: one without supports, one with (base and claws).
+
+## Third check, December 27, 2026: photos and videos of the v14 arm
+What was wrong on the robot: the horn was held by one screw at its tip, so the spine lifted off the horn at the servo shaft and the whole arm swung sideways. The claws were also held by one screw each, the front bracket nut cut into the spine, and tape held the cables.
+- Already solved in v15: centre screws at the shoulder and in both claws, and the spine is shorter at the front.
+- Mistake found in v15: the guide asked for two screws in the horn arm. Its holes are only 4 mm apart, so two screw heads don't fit, and the seat had a 1 mm step. Now one M3x8 on a flat seat.
+- More plastic around the five cover inserts, the slide rail screws and the front bracket nut. Slots for zip ties on carriage and base.
+- The old v14 base with its servo can stay on the robot: the new arm passes it from -90 to +50 degrees with at least 2.1 mm.
+- Open: the U bracket's height (drawing 9.0 mm from the base to the hole, the photo looks more like 10). Measure before printing spine, rail and carriage. `bracket_h` works from 9 to 11.
+- Not known: how much play the 40 kg servo's own shaft has. That part of the wobble stays.
