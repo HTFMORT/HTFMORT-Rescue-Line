@@ -38,3 +38,8 @@ Teach again: both camera poses (`cam_collect`, `cam_line`) and the pickup spot. 
 - Camera frame (origin on the pivot, Y down from the camera, Z to its back): camera y -41.1 to -13.1, z -10.3 to 7.2, x 21 to 112. M4 holes at x 29 and 104, y -31.6. USB-C in the bottom edge at x 51, z -4.5, straight plug.
 - Servo ES08MA: output face x 76.9, ears at x 82.4, ear holes 8.05 and 19.55 mm from the shaft. Horn arm x 70.9 to 72.9, tip 15.5 mm.
 - Deck holes used: (30.67, -102.27), (30.67, -92.27), (52.8, -61.72), and the slots at (66.37, -61.72), (74.37, -61.72).
+
+## Second check, December 27, 2026
+Kept as it is. The script ran in the real Fusion. The frame stands straight on the deck, screwed from below. All four old camera mounts have to come off: three of them are exactly where the frame stands, and on top of them the camera would sit 12 mm too high. It uses the same deck holes.
+- The support covers nothing of the three camera pictures between 25 and 75 degrees.
+- Servo ear holes have the same spacing (27.6 mm) as the old printed mast.

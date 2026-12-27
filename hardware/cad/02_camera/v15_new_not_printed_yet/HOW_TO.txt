@@ -27,7 +27,9 @@ ASSEMBLY (on the table, the deck comes last; picture: assembly.png)
  5. Horn clamp: 2 x M3x10 from the back, only until they touch the horn, then a quarter turn. The heads may stand a little proud.
  6. Brake: M3x12 with washer through the curved slot. Tighten until you can't wiggle the camera by hand but the servo still moves it easily.
     If the servo hums, loosen it a quarter turn. Never lock it completely while the servo is powered.
- 7. Screw the frame to the upper deck: 5 x M3x8 from below, short end of the 2.5 mm L key (at least 31 mm of room under each hole).
+ 7. Take all four old camera mounts off the deck. The new frame stands straight on the deck and uses the same holes.
+    Leave the old ARM mounts on: the new arm base is screwed onto them.
+    Screw the frame to the upper deck: 5 x M3x8 from below, short end of the 2.5 mm L key (at least 31 mm of room under each hole).
     USB cable through the gap at the back, one zip tie through the two small slots.
 
 AFTERWARDS ON THE ROBOT PAGE

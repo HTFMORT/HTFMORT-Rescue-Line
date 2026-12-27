@@ -18,3 +18,9 @@ Kinematics are the same as v14 (pivot, reach, hinge positions, claw centre), so 
 
 ## To check on the real parts
 - 40 kg horn top height (6.0 mm assumed, `horn_top`), ES08MA horn top (8.0 above the arm centre line, `claw_horn_top`), ES08MA centre screw M2 with about 2.9 mm of thread.
+
+## Second check, December 27, 2026
+Kept as it is. The base stands on the old arm mounts (round or rails), all five holes line up. Order matters: base onto the mounts first (5x M3x8), then the 40 kg servo from behind, because the servo covers two of those screws.
+- Arm swept from -90 to +55 degrees over the round mounts and the new camera support: nothing touches, smallest gap 3.3 mm (4.3 mm at 50).
+- Calculated with the servo at its limit (4 Nm): the new base moves half as much as the v14 base, highest stress 11 instead of 20 MPa. Printed part only, not measured.
+- Two print files, already turned: one without supports, one with (base and claws).
