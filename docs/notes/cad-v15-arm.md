@@ -33,3 +33,9 @@ What was wrong on the robot: the horn was held by one screw at its tip, so the s
 - The old v14 base with its servo can stay on the robot: the new arm passes it from -90 to +50 degrees with at least 2.1 mm.
 - Open: the U bracket's height (drawing 9.0 mm from the base to the hole, the photo looks more like 10). Measure before printing spine, rail and carriage. `bracket_h` works from 9 to 11.
 - Not known: how much play the 40 kg servo's own shaft has. That part of the wobble stays.
+
+## Assembly guide (Dec 28, 2026)
+`assembly_guide/HTFMORT_arm_v15_assembly_guide.pdf` in the arm folder: 13 picture pages, drawn from the CAD parts. The order was tested in the model: every part slides in freely and a key reaches every screw. Not tried with real parts yet.
+- Order: inserts and nuts, metal horn, U brackets, piston from the front, cover, claw servos, slide rail, carriage, onto the robot, claws, cables.
+- **Camera tilt to 68 before the arm goes on.** With the camera at 90 (50 degrees down) the arm cover hits the camera tray while it is pushed onto the shaft.
+- Shoulder servo at 90 = arm about 20 degrees down, the middle of its travel (-90 to +50).
