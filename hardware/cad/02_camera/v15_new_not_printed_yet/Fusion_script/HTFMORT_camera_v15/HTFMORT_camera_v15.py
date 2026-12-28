@@ -37,9 +37,9 @@ PARAMETERS = [
     ('tilt_z',         178.85, 'tilt axis, height in the chassis'),
     ('deck_top',       140.23, 'top of the upper deck'),
     ('axis_hole',      4.15,  'tray: hole for the M4 tilt screw (tight on purpose)'),
-    ('sleeve_d',       6.75,  'hinge sleeve: outside diameter, the tray turns on it'),
-    ('sleeve_hole',    7.2,   'frame: hole the hinge sleeve turns in'),
-    ('sleeve_play',    0.25,  'hinge sleeve: how much longer than the cheek is thick, so the screw never brakes'),
+    ('sleeve_d',       7.6,   'hinge sleeve: outside diameter, the frame turns on it'),
+    ('sleeve_hole',    11.0,  'frame: hole around the hinge sleeve, loose on purpose: the servo carries the camera'),
+    ('sleeve_play',    0.6,   'hinge sleeve: how much longer than the cheek is thick, so the screw never brakes'),
     # --- camera OAK-D Lite
     ('cam_mid',        66.5,  'middle of the camera, X'),
     ('cam_w',          91.0,  'camera width'),
@@ -58,13 +58,14 @@ PARAMETERS = [
     ('tray_lip',       0.6,   'the rim stands this far in front of the glass'),
     # --- left side: hinge and end stop
     ('left_x',         26.5,  'left cheek, outer face'),
-    ('left_t',         5.5,   'left cheek, thickness'),
-    ('brake_gap',      0.2,   'gap between cheek and tray'),
+    ('left_t',         4.9,   'left cheek, thickness'),
+    ('brake_gap',      0.8,   'gap between cheek and tray'),
     ('ear_t',          8.0,   'left ear of the tray, thickness'),
     ('brake_r',        18.0,  'tilt axis to the brake screw'),
     # --- right side: servo ES08MA
     ('servo_x',        76.9,  'the face of the servo where the shaft comes out'),
-    ('right_t',        5.4,   'right cheek, thickness'),
+    ('right_t',        5.7,   'right cheek, thickness'),
+    ('servo_out',      0.3,   'the servo stands this much further out than in the first version, more room for the tray'),
     ('servo_l',        23.0,  'servo body length'),
     ('servo_w',        11.5,  'servo body width'),
     ('servo_off',      5.75,  'shaft to the near end of the servo body'),
@@ -172,7 +173,7 @@ def insert(k, name, axis, u, v, surface, into):
 # ----------------------------------------------------------------------------------------------------------------
 # 3. THE PARTS
 # ----------------------------------------------------------------------------------------------------------------
-SERVO_DEG = 35.0                                                # the long side of the servo points back and up by this angle
+SERVO_DEG = 40.0                                                # the long side of the servo points back and up by this angle
 
 
 def turn(u, v, deg):
@@ -238,7 +239,7 @@ def frame(k):
     k.ext('opening for the two left screws', 'X', xl - 1, 34.2, [at([(g0, t), (g1, t), (g1, top - 4), (g1 - 4, top), (g0 + 4, top), (g0, top - 4)])], 'cut')
     m = (p.left_x + p.left_t + xr) * 0.5
     k.ext('cable gate in front', 'Y', p.front_y - 1, p.front_y + p.wall_t + 1, [Poly([(m - 11, d - 1), (m + 11, d - 1), (m + 11, d + 4), (m + 5, d + 10), (m - 5, d + 10), (m - 11, d + 4)])], 'cut')
-    # left: hole for the hinge sleeve
+    # left: big hole around the hinge sleeve.  It only catches the tray, so a servo that sits a little crooked can't jam it
     k.ext('hole for the hinge sleeve', 'X', xl - 1, xl + p.left_t + 1, [Circ(y, z, p.sleeve_hole)], 'cut')
     # right: window for the servo, key slot for its horn, ear screws M2 with nuts on the inside
     h, o = p.servo_w * 0.5 + p.servo_play, p.servo_play
@@ -253,7 +254,6 @@ def frame(k):
     ears = [q(-p.servo_s1, 0), q(p.servo_s2, 0)]
     k.ext('servo screws M2', 'X', xr - 1, xr + p.right_t + 1, [Circ(y + u, z + v, p.m2_hole) for u, v in ears], 'cut')
     k.ext('servo nuts M2', 'X', xr - 1, xr + 2, [Hex(p.nut_m2, y + u, z + v, SERVO_DEG) for u, v in ears], 'cut')
-    k.ext('zip tie slots for the USB cable', 'Y', p.rear_y - p.wall_t - 1, p.rear_y + 1, [Rect(a - 3.6, a - 1.8, z - 25.5, z - 21.8), Rect(b + 1.8, b + 3.6, z - 25.5, z - 21.8)], 'cut')
 
 
 def tray(k):
@@ -303,7 +303,7 @@ def sleeve(k):
     b = p.left_x + p.left_t + p.brake_gap                       # touches the ear of the tray
     a = p.left_x - p.sleeve_play                                # inside of the flange
     k.ext('sleeve', 'X', a - 0.5, b, [Circ(0, 0, p.sleeve_d)], 'new')
-    k.ext('flange', 'X', a - 1.6, a, [Circ(0, 0, 11.6)])
+    k.ext('flange', 'X', a - 1.6, a, [Circ(0, 0, 15)])
     k.ext('screw M4', 'X', a - 3, b + 1, [Circ(0, 0, 4.3)], 'cut')
 
 
@@ -314,7 +314,7 @@ def hardware(k):
     q = lambda l, w: turn(l, w, SERVO_DEG)
     put = lambda pts: Poly([(y + u, z + v) for u, v in pts])
     k.part('REF_camera_servo')
-    h, x = p.servo_w * 0.5, p.servo_x
+    h, x = p.servo_w * 0.5, p.servo_x + p.servo_out
     n0, n1 = -p.servo_off, p.servo_l - p.servo_off
     k.ext('body', 'X', x, x + 24, [put([q(n0, -h), q(n1, -h), q(n1, h), q(n0, h)])], 'new')
     k.ext('ears', 'X', x + 5.5, x + 7.3, [put([q(n0 - 4.6, -h), q(n1 + 4.6, -h), q(n1 + 4.6, h), q(n0 - 4.6, h)])])
@@ -599,10 +599,10 @@ class FusionKernel:
 
 
 # volume of each printed part in the tested model (mm3), used for the check at the end
-VOLUMES = {'cam_frame': 24517, 'cam_tray': 33760, 'hinge_sleeve': 272}
+VOLUMES = {'cam_frame': 24233, 'cam_tray': 33760, 'hinge_sleeve': 454}
 
 TITLE = 'HTFMORT camera support v15'
-TOTAL = 53                                                      # number of features, for the progress bar
+TOTAL = 52                                                      # number of features, for the progress bar
 
 
 def run(context):
