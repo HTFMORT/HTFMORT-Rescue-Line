@@ -46,14 +46,18 @@ Claw horn arm          4x M2x8     from below, nuts on top of the claw
 Claw servo ears        4x M2x6     from below, nuts on top of the plate
 M3 heat-set inserts    9           6 in the spine, 3 in the carriage
 
-ASSEMBLY ORDER
-1. Inserts and nuts. With the old base: go on with 2, the servo stays where it is.
-   With the new base: FIRST screw the base onto the old arm mounts (5x M3x8), THEN push the 40 kg servo in from behind (4x M4x10).
-   With the servo in place you can't reach two of the five base screws any more.
-2. Both U brackets with their M3 base screws. Metal horn into the spine.
-3. Claw servos into the carriage from below. Cables up through the middle hole.
-4. Slide rail through the guide of the spine, then onto the carriage.
-5. Piston into both brackets, cable gland UP. Cover on, then the two M4x20.
-6. Set the shoulder servo to its middle position, push the arm on, M3x8 in the centre.
-7. Cables: zip ties through the slots of the carriage (behind the claw servos), of the spine and of the new base. No tape.
-   Leave a loop for the 50 mm piston travel and one at the shoulder. The plugs go behind the servo plate of the base.
+ASSEMBLY ORDER   (pictures of every step: assembly_guide/HTFMORT_arm_v15_assembly_guide.pdf)
+ 1. Inserts: 6 in the spine, 3 in the carriage. The two M4 nuts into the spine and the carriage.
+ 2. Metal horn into the spine from the flat side, one M3x8 in its arm.
+ 3. Both U brackets, M3x6 low head. Later you can't reach these screws any more.
+ 4. Piston pulled all the way in (robot page), cable end UP, slide it in from the front between the posts.
+ 5. Cover (5x M3x8) and the rear M4x20.
+ 6. Claw servos into the carriage from below, shafts to the front. Cables up through the middle hole.
+ 7. Slide rail onto the carriage (2x M3x8).
+ 8. Rail into the tunnel of the spine, front bracket over the piston end, front M4x20. Move the piston once: it must run freely.
+ 9. Measure the servo converter (about 6 V, over 6.8 V stop). Shoulder servo to 90. Camera tilt to 68: at 90 the arm cover hits the camera tray.
+    Push the arm on pointing about 20 degrees down (middle of its travel). M3x8 in the centre, through the hole in the cover.
+10. Claws: horns in from below (M2x8), servos to your "closed" value, claws on closed, M2x6 in the centre.
+11. Cables: zip ties through the slots, no tape. Loops for the 50 mm piston travel and at the shoulder. Then the first test in small steps, find the limits, teach the poses again.
+With the new base: FIRST screw the base onto the old arm mounts (5x M3x8), THEN push the servo in from behind (4x M4x10).
+With the servo in place you can't reach two of the five base screws any more.
