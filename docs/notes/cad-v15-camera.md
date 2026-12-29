@@ -2,19 +2,19 @@
 
 Status Dec 29, 2026: the first version is printed, but it doesn't work well: the horn kept slipping (Mohamed). New tray and new frame designed, not printed yet.
 
-## Changed Dec 29, evening version: horn screwed on, like on the claws
+## Changed Dec 29, last version: horn screwed on, like on the claws
 Mohamed: "This idea didn't really work well because the horn kept slipping, i like the horn idea you did on the claw arm servos".
 - **Design mistake found:** the ears of the servo were 1.7 mm too far from the servo bottom in the camera model (18.5 instead of 16.75 mm, manufacturer drawing). His own measurement of Nov 7 (servo bottom to top of the horn = 30 mm) was in the notes, and the claws use it correctly. So the horn pocket of the old tray was about 1.3 mm too shallow: the tray pushed the horn off the shaft and was pressed against the left wall. This probably explains a good part of "sometimes it turns, sometimes not".
 - Horn lies flat in the tray, 2 x M2x8 through its first and last hole (7.5 and 13.5 mm from the middle, opened to 2 mm), nuts on the other side.
 - The small screw from the servo bag holds the horn on the shaft. It goes in from the left, through the hinge hole and the tray (screwdriver max 4.5 mm), only while the USB plug is out.
 - Everything on the servo side is measured from the ears: `horn_top` 13.25, `horn_face` 12.6. **Measure before printing:** ears to top of the horn 12.7 to 13.8 mm.
 - Left ear smaller, no insert, hole 5.2 for the screwdriver. Sleeve 1.0 mm longer than needed. More room next to the servo ears.
-- The frame is the same as this morning (11 mm hole on the left). Old frame and old tray don't fit any more.
+- The frame is the same as in the version before (11 mm hole on the left). Old frame and old tray don't fit any more.
 - Checked: free from 22 to 81 degrees. Between 25 and 75 nothing touches with the servo 1 degree crooked and the horn 0.3 mm too high or too low. Every part can be pushed in and every screw reached. Not checked: a real print, the script in the real Fusion, the cable stiffness.
 - Limits: find the slider number where the camera looks 50 degrees down, then minus 22 and plus 22. The teeth of the shaft shift the numbers.
 - Guide with pictures: `assembly_guide/HTFMORT_camera_assembly_guide.pdf`.
 
-## Changed Dec 29, morning: the loose hinge
+## Changed Dec 29, before that: the loose hinge
 - **The servo alone carries and turns the camera.** The left hinge is loose on purpose: hole 11 mm, `hinge_sleeve` 7.6 mm outside. It only catches the camera on bumps. If the camera wobbles sideways too much: a thicker sleeve (parameter `sleeve_d`), not a tighter screw. Reason: a servo that sits half a degree crooked fights against a tight hinge.
 - M4x16 clamps the sleeve onto the tray, never the frame. No brake screw, no slot for it, no zip-tie slots, no bar over the servo.
 - USB cable: loose loop of about 15 cm, then the first tie. A stiff cable tied short can stop the servo (estimated).

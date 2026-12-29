@@ -7,8 +7,8 @@ FIRST: MEASURE BEFORE YOU PRINT (page 1 of the guide)
  If not, don't print: the depth of the horn pocket has to change (parameters horn_top and horn_face, both by the same amount).
 
 WHAT CHANGED, AND WHY
- - The horn slipped. It was only pinched by two screws, and its pocket was 1.7 mm too shallow for the real servo: the tray pushed the horn off the
-   shaft and was pressed against the left wall. A design mistake: the ears of the servo were in the wrong place in the model.
+ - The horn slipped. It was only pinched by two screws, and its pocket was 1.3 mm too shallow for the real servo: the tray pushed the horn off the
+   shaft and was pressed against the left wall. A design mistake: the ears of the servo were 1.7 mm off in the model.
  - Now the horn lies flat in the tray and is screwed on through its own holes, like on the claws. The small screw of the servo holds it on the shaft.
  - Everything on the servo side is measured from the ears of the real servo.
  - The servo alone carries and turns the camera. The left hinge is loose on purpose (11 mm hole, 7.6 mm sleeve): it only catches the camera on bumps.
