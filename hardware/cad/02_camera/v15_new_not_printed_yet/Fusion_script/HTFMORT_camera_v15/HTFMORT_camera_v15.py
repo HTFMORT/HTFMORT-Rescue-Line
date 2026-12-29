@@ -36,10 +36,10 @@ PARAMETERS = [
     ('tilt_y',         -94.89, 'tilt axis, Y in the chassis'),
     ('tilt_z',         178.85, 'tilt axis, height in the chassis'),
     ('deck_top',       140.23, 'top of the upper deck'),
-    ('axis_hole',      4.15,  'tray: hole for the M4 tilt screw (tight on purpose)'),
+    ('axis_hole',      5.2,   'tray: hole for the M4 tilt screw, a small screwdriver fits through it too'),
     ('sleeve_d',       7.6,   'hinge sleeve: outside diameter, the frame turns on it'),
     ('sleeve_hole',    11.0,  'frame: hole around the hinge sleeve, loose on purpose: the servo carries the camera'),
-    ('sleeve_play',    0.6,   'hinge sleeve: how much longer than the cheek is thick, so the screw never brakes'),
+    ('sleeve_play',    1.0,   'hinge sleeve: how much longer than the cheek is thick, so the screw never brakes'),
     # --- camera OAK-D Lite
     ('cam_mid',        66.5,  'middle of the camera, X'),
     ('cam_w',          91.0,  'camera width'),
@@ -61,20 +61,19 @@ PARAMETERS = [
     ('left_t',         4.9,   'left cheek, thickness'),
     ('brake_gap',      0.8,   'gap between cheek and tray'),
     ('ear_t',          8.0,   'left ear of the tray, thickness'),
-    ('brake_r',        18.0,  'tilt axis to the brake screw'),
     # --- right side: servo ES08MA
     ('servo_x',        76.9,  'the face of the servo where the shaft comes out'),
     ('right_t',        5.7,   'right cheek, thickness'),
-    ('servo_out',      0.3,   'the servo stands this much further out than in the first version, more room for the tray'),
     ('servo_l',        23.0,  'servo body length'),
     ('servo_w',        11.5,  'servo body width'),
     ('servo_off',      5.75,  'shaft to the near end of the servo body'),
     ('servo_play',     0.35,  'play around the servo body'),
     ('servo_s1',       8.05,  'shaft to the near ear screw'),
     ('servo_s2',       19.55, 'shaft to the far ear screw'),
-    ('horn_x',         70.5,  'floor of the horn pocket, X'),
-    ('horn_r1',        3.3,   'horn arm: half width at the shaft + play'),
-    ('horn_r2',        2.35,  'horn arm: half width at the tip + play'),
+    ('horn_top',       13.25, 'top of the horn above the ears of the servo (measured: 30 mm above the servo bottom)'),
+    ('horn_face',      12.6,  'the same for the far side of the flat horn arm'),
+    ('horn_r1',        3.25,  'horn arm: half width at the shaft + play'),
+    ('horn_r2',        2.3,   'horn arm: half width at the tip + play'),
     ('horn_tip',       15.8,  'shaft to the end of the horn pocket'),
     # --- frame
     ('front_y',        -111.9, 'front face of the frame'),
@@ -202,8 +201,6 @@ def Arc(r, half, a0, a1, n=9):
     return out
 
 
-BRAKE_Z = 2.3                                                   # brake screw: a little behind the tilt axis, in the middle of the ear
-BRAKE_A = math.degrees(math.asin(BRAKE_Z / 18.0))
 
 
 def frame(k):
@@ -270,30 +267,26 @@ def tray(k):
     # ears
     xe = p.left_x + p.left_t + p.brake_gap
     ye = y1 + 0.5
-    k.ext('left ear', 'X', xe, xe + p.ear_t, [Poly([(ye, -8), (3, -8), (9, -4.5), (20, -4.5), (24, -0.5), (24, zb), (ye, zb)])])
-    xh = 73.0
-    k.ext('right ear', 'X', 62.0, xh, [Poly([(ye, -8), (13, -8), (19.5, -3.5), (19.5, zb), (ye, zb)])])
-    k.ext('block for the clamp screws', 'X', xh - 0.5, p.servo_x - 0.9, [Rect(2.2, 19.5, 4.6, zb)])
-    k.ext('room for the gear bump of the servo', 'X', p.servo_x - 2.2, 80, [Circ(0, 0, 18.8)], 'cut')
+    k.ext('left ear', 'X', xe, xe + p.ear_t, [Poly([(ye, -8), (4, -8), (9, -3), (9, zb), (ye, zb)])])
+    # right ear: the servo horn lies in it and is screwed on.  Everything is measured from the ears of the servo
+    xa = p.servo_x + 0.1 + p.right_t - p.horn_face                # the far side of the horn arm lies here
+    k.ext('right ear', 'X', xa - 6.1, xa + 4.1, [Poly([(ye, -8), (13, -8), (19.5, -3.5), (19.5, zb), (ye, zb)])])
     # camera screws, windows for air
     k.ext('camera screws M4', 'Z', p.cam_back - 1, zb + 1, [Circ(c - p.cam_m4_dx, -p.cam_m4_y, p.m4_hole), Circ(c + p.cam_m4_dx, -p.cam_m4_y, p.m4_hole)], 'cut')
     k.ext('air windows', 'Z', p.cam_back - 1, zb + 1, [Octa(c - 28, c - 3, y0 + 5, y1 - 9, 4), Octa(c + 3, c + 28, y0 + 5, y1 - 9, 4)], 'cut')
     a, b = p.usb_x - p.usb_w * 0.5, p.usb_x + p.usb_w * 0.5
-    k.ext('room for the servo ears', 'Z', zf - 1, zb + 1, [Rect(p.servo_x - 0.3, p.servo_x + 8, y1 + out - 1.3, y1 + out + 1)], 'cut')
+    k.ext('room for the servo ears', 'Z', zf - 1, zb + 1, [Rect(p.servo_x - 0.3, p.servo_x + 11, y1 + out - 1.3, y1 + out + 1)], 'cut')
     k.ext('opening for the USB plug', 'Y', y1 - 0.5, y1 + out + 1, [Poly([(a, zf - 1), (b, zf - 1), (b, 0.5), (b - 1.5, 2), (a + 1.5, 2), (a, 0.5)])], 'cut')
-    # left ear: tilt screw with captive nut, brake screw
+    # left ear: tilt screw with captive nut.  The hole is wide enough to reach the little screw in the servo shaft through it
     k.ext('tilt screw M4', 'X', xe - 1, xe + p.ear_t + 1, [Circ(0, 0, p.axis_hole)], 'cut')
-    k.ext('tilt nut M4', 'X', xe + p.ear_t - 3.4, xe + p.ear_t + 1, [Hex(p.nut_m4, 0, 0, 30)], 'cut')
-    by = p.brake_r * math.cos(math.radians(BRAKE_A))
-    insert(k, 'brake screw', 'X', by, p.brake_r * math.sin(math.radians(BRAKE_A)), xe, 1)
-    # right ear: pocket for the servo horn, two screws from the back clamp it
-    k.ext('room for the horn hub', 'X', xh - 1.1, 80, [Circ(0, 0, 11.6)], 'cut')
-    k.ext('horn hub', 'X', p.horn_x, 80, [Circ(0, 0, 8.6)], 'cut')
+    k.ext('tilt nut M4', 'X', xe + 4.2, xe + p.ear_t + 1, [Hex(p.nut_m4, 0, 0, 30)], 'cut')
+    # right ear: pocket for the horn, two screws M2 through the holes of the horn, the screw of the servo shaft through the middle
     r1, r2, tip = p.horn_r1, p.horn_r2, p.horn_tip
-    k.ext('horn pocket', 'X', p.horn_x, 80, [Poly([(0, -r1), (13.5, -r2), (tip - 1, -r2), (tip, -r2 + 1), (tip, r2 - 1), (tip - 1, r2), (13.5, r2), (0, r1)])], 'cut')
-    for n, v in (('inner', 6.5), ('outer', 13.4)):
-        k.ext('clamp screw ' + n, 'Z', 0.5, zb + 1, [Circ(71.75, v, p.m3_hole)], 'cut')
-        insert(k, 'clamp insert ' + n, 'Z', 71.75, v, zb, -1)
+    k.ext('horn pocket', 'X', xa, xa + 5, [Poly([(0, -r1), (13.5, -r2), (tip - 1, -r2), (tip, -r2 + 1), (tip, r2 - 1), (tip - 1, r2), (13.5, r2), (0, r1)])], 'cut')
+    k.ext('horn hub', 'X', xa - 1.2, xa + 5, [Circ(0, 0, r1 * 2)], 'cut')
+    k.ext('way to the screw in the servo shaft', 'X', xa - 7, xa, [Circ(0, 0, 5)], 'cut')
+    k.ext('horn screws M2', 'X', xa - 7, xa + 1, [Circ(7.5, 0, p.m2_hole), Circ(13.5, 0, p.m2_hole)], 'cut')
+    k.ext('horn nuts M2', 'X', xa - 7, xa - 4, [Hex(p.nut_m2, 7.5, 0), Hex(p.nut_m2, 13.5, 0)], 'cut')
 
 
 def sleeve(k):
@@ -314,15 +307,21 @@ def hardware(k):
     q = lambda l, w: turn(l, w, SERVO_DEG)
     put = lambda pts: Poly([(y + u, z + v) for u, v in pts])
     k.part('REF_camera_servo')
-    h, x = p.servo_w * 0.5, p.servo_x + p.servo_out
+    h, c = p.servo_w * 0.5, p.servo_x + 0.1 + p.right_t           # c = the ears lie on the outside of the right cheek
     n0, n1 = -p.servo_off, p.servo_l - p.servo_off
-    k.ext('body', 'X', x, x + 24, [put([q(n0, -h), q(n1, -h), q(n1, h), q(n0, h)])], 'new')
-    k.ext('ears', 'X', x + 5.5, x + 7.3, [put([q(n0 - 4.6, -h), q(n1 + 4.6, -h), q(n1 + 4.6, h), q(n0 - 4.6, h)])])
-    k.ext('shaft bump', 'X', x - 1.5, x + 0.5, [Circ(y, z, 11.8)])
-    k.ext('gear bump', 'X', x - 1.5, x + 0.5, [Circ(y + q(6.3, 0)[0], z + q(6.3, 0)[1], 5)])
+    k.ext('body', 'X', c - 2.9, c + 16.75, [put([q(n0, -h), q(n1, -h), q(n1, h), q(n0, h)])], 'new')
+    k.ext('ears', 'X', c, c + 1.75, [put([q(n0 - 4.6, -h), q(n1 + 4.6, -h), q(n1 + 4.6, h), q(n0 - 4.6, h)])])
+    k.ext('gear head', 'X', c - 7.25, c - 2.8, [Circ(y, z, 11.2)])
+    k.ext('gear head 2', 'X', c - 7.25, c - 2.8, [Circ(y + q(6.0, 0)[0], z + q(6.0, 0)[1], 6)])
+    k.ext('shaft', 'X', c - 10.95, c - 7, [Circ(y, z, 3.9)])
+    k.ext('cable', 'X', c + 13, c + 14.4, [put([q(n0 - 7, -1.9), q(n0 + 0.1, -1.9), q(n0 + 0.1, 1.9), q(n0 - 7, 1.9)])])
     k.part('REF_servo_horn', True)
-    k.ext('hub', 'X', x - 4, x - 1.5, [Circ(0, 0, 6)], 'new')
-    k.ext('arm', 'X', x - 6, x - 4, [Poly([(-3, -2), (0, -3), (13.5, -2), (15.5, -1), (15.5, 1), (13.5, 2), (0, 3), (-3, 2)])])
+    b, a = c - p.horn_top, c - p.horn_face
+    k.ext('hub', 'X', b, b + 4, [Circ(0, 0, 5.9)], 'new')
+    k.ext('arm', 'X', a, a + 2, [Poly([(-2, -2.2), (0, -2.9), (13.5, -2), (14.9, -1.4), (15.5, 0), (14.9, 1.4), (13.5, 2), (0, 2.9), (-2, 2.2)])])
+    k.ext('shaft hole', 'X', b + 2.25, b + 5, [Circ(0, 0, 3.95)], 'cut')
+    k.ext('screw holes', 'X', b - 1, b + 5, [Circ(0, 0, 2), Circ(7.5, 0, 2), Circ(10.5, 0, 1), Circ(13.5, 0, 2)], 'cut')
+    k.ext('room for the screw head', 'X', b - 1, b + 1.4, [Circ(0, 0, 4)], 'cut')
     k.part('REF_camera', True)
     c, w = p.cam_mid, p.cam_w * 0.5
     k.ext('camera', 'Z', p.cam_back - p.cam_d, p.cam_back, [Octa(c - w, c + w, -p.cam_top, -p.cam_low, 2.9)], 'new')
@@ -599,10 +598,10 @@ class FusionKernel:
 
 
 # volume of each printed part in the tested model (mm3), used for the check at the end
-VOLUMES = {'cam_frame': 24233, 'cam_tray': 33760, 'hinge_sleeve': 454}
+VOLUMES = {'cam_frame': 24233, 'cam_tray': 30988, 'hinge_sleeve': 466}
 
 TITLE = 'HTFMORT camera support v15'
-TOTAL = 52                                                      # number of features, for the progress bar
+TOTAL = 49                                                      # number of features, for the progress bar
 
 
 def run(context):

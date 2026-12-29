@@ -12,7 +12,7 @@
 | [`01_arm/v15_new_not_printed_yet`](01_arm/v15_new_not_printed_yet) | Improved arm, 7 parts and Fusion script | only the two claw shells |
 | [`01_arm/deck_rails_for_both`](01_arm/deck_rails_for_both) | Feet of the arm base, fit both arms | no |
 | [`02_camera/v14_and_older`](02_camera/v14_and_older) | Camera mast, tray, lid and feet | tray |
-| [`02_camera/v15_new_not_printed_yet`](02_camera/v15_new_not_printed_yet) | New camera mount, 2 parts and a hinge sleeve, Fusion script, ready 3MF, instructions | tray yes, new frame no |
+| [`02_camera/v15_new_not_printed_yet`](02_camera/v15_new_not_printed_yet) | New camera mount, 2 parts and a hinge sleeve, Fusion script, ready 3MF, instructions with pictures | first version yes, this one no |
 | [`03_stm32_base`](03_stm32_base) | Plate and two rails under the Nucleo | no |
 | [`04_raspberry_pi`](04_raspberry_pi) | Rail and two pedestals | no |
 | [`05_motor_driver`](05_motor_driver) | Two rails for the Yahboom driver | no |
