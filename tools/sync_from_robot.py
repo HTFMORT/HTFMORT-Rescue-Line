@@ -25,7 +25,7 @@ LOCAL, STATE = ROOT / ".robot_folder.json", ROOT / "tools" / "sync_state.json"
 TEXT = {".py", ".js", ".html", ".css", ".md", ".txt", ".c", ".cpp", ".h", ".ini", ".sh", ".bat", ".ps1", ".json", ".service", ".b64", ".step", ".manifest"}
 
 # never leaves the laptop
-SKIP = re.compile(r"(^|/)(\.pio|\.vscode|\.git|__pycache__|logs|snapshots|music|node_modules)(/|$)|(^|/)config\.json$|\.(pyc|wav|mp3|m4a|mp4|csv|pt|zip|exe|npz)$", re.I)
+SKIP = re.compile(r"(^|/)(\.pio|\.vscode|\.git|__pycache__|logs|snapshots|music|node_modules)(/|$)|(^|/)config\.json$|\.(pyc|wav|mp3|m4a|mp4|csv|pt|zip|exe|npz|pkl|gz)$", re.I)
 NOTES_PRIVATE = {"decisions.md", "casino.md", "assembly-film.md", "social-video.md", "github-repo.md"}
 TESTS_SKIP = re.compile(r"/(results-[\d-]+|way-back[^/]*|later|rl\d+|test_track)/|/(robot_now\.json|r3test\.js|lines\.txt|beats_only\.txt|long1\.txt|wake2?\.txt|frame\.txt)$")
 # different here on purpose: no fixed user name, no password, other folders. Carried over by hand

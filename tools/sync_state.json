@@ -1,7 +1,8 @@
 {
+ "hardware/cad/README.md": "fc719d333c9aee4cd513513d4462ba13fba2f83e",
  "pi/htfmort-panel.service": "44ec49fb7bef307148de7e5a228a9f6929c99b69",
  "pi/install_camera.sh": "15bfe8970b951245837e90c23c3f167e3c03f462",
- "tests/README.md": "1eff3334abcdfd202a307de9fba3de65954af572",
+ "tests/README.md": "8389b90771ac8a161cc975765b5bfe49a09780d9",
  "tools/find_pi.ps1": "644f20afc268625244a65022313b6e43325a5fa9",
  "tools/pi_setup.sh": "0546a0b183bc97f974dd26de023f6ddcbffd3437",
  "tools/pi_status.sh": "c131a6510c433285996917cb88367909eda8e677",
