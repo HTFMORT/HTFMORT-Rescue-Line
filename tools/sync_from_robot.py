@@ -22,7 +22,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOCAL, STATE = ROOT / ".robot_folder.json", ROOT / "tools" / "sync_state.json"
-TEXT = {".py", ".js", ".html", ".css", ".md", ".txt", ".c", ".cpp", ".h", ".ini", ".sh", ".bat", ".ps1", ".json", ".service", ".b64", ".step", ".manifest"}
+TEXT = {".py", ".js", ".html", ".css", ".md", ".txt", ".c", ".cpp", ".h", ".ini", ".sh", ".bat", ".ps1", ".json", ".service", ".b64", ".step", ".manifest", ".ld"}
+TEXT_FILES = {"tests/speaker/bin/aplay"}        # text without an ending
 
 # never leaves the laptop
 SKIP = re.compile(r"(^|/)(\.pio|\.vscode|\.git|__pycache__|logs|snapshots|music|node_modules)(/|$)|(^|/)config\.json$|\.(pyc|wav|mp3|m4a|mp4|csv|pt|zip|exe|npz|pkl|gz)$", re.I)
@@ -36,6 +37,7 @@ NEUTRAL = [(r"-o /home/claude/\S*/(ui_font_cp\d+\.c)", r"-o \1"),
            (r"(\$\(cygpath -u \"\$LOCALAPPDATA\"\)|\$LOCALAPPDATA)/Temp/claude/s/\d+/scratchpad", r"\1/Temp/htfmort-tests"),
            (r"[/\w.:-]*/ziglang/zig\.exe", "/path/to/zig.exe"),
            (r"(/s|[A-Z]:)/[\w /-]*HTFMORT_hwtest/HTFMORT_hwtest", "/path/to/repo"),
+           (r"/mnt/user-data/uploads/HTFMORT_hwtest(?=/)", "/path/to/repo"),
            (r"/home/claude/fw/firmware", "/path/to/repo/firmware"), (r"/home/claude/pi\b", "/path/to/repo/pi"),
            (r"\bclaude/([\w.-]+\.md)", r"\1")]
 # stops the copy
@@ -60,8 +62,25 @@ def words(robot):
     return sorted(out, key=lambda w: -len(w[0]))
 
 
+def is_text(name):
+    return name in TEXT_FILES or pathlib.Path(name).suffix.lower() in TEXT
+
+
+def picture(raw):
+    """a PNG without its content credentials ("made with Claude"), only to compare: the same picture is not a change"""
+    if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return raw
+    out, i = raw[:8], 8
+    while i + 12 <= len(raw):
+        end = i + 12 + int.from_bytes(raw[i:i + 4], "big")
+        if raw[i + 4:i + 8] != b"caBX":
+            out += raw[i:end]
+        i = end
+    return out
+
+
 def clean(name, raw, private):
-    if pathlib.Path(name).suffix.lower() not in TEXT:
+    if not is_text(name):
         return raw
     s = raw.decode("utf-8", "surrogateescape").replace("\r\n", "\n")
     for a, b in private:
@@ -73,7 +92,7 @@ def clean(name, raw, private):
 
 
 def finds(name, raw, private=()):
-    if name in OK_FILES or pathlib.Path(name).suffix.lower() not in TEXT - {".step"}:
+    if name in OK_FILES or not is_text(name) or name.endswith(".step"):
         return []
     s, out = raw.decode("utf-8", "ignore"), []
     for n, line in enumerate(s.split("\n"), 1):
@@ -148,7 +167,7 @@ def main():
             continue
         out = clean(name, raw, private)
         old = here.read_bytes() if here.exists() else None
-        if old is not None and (old == out or pathlib.Path(name).suffix.lower() in TEXT and old.replace(b"\r\n", b"\n") == out):
+        if old is not None and (old == out or is_text(name) and old.replace(b"\r\n", b"\n") == out or picture(old) == picture(out)):
             same += 1
             continue
         bad = finds(name, out, private)

@@ -6,6 +6,7 @@
  "tools/find_pi.ps1": "644f20afc268625244a65022313b6e43325a5fa9",
  "tools/pi_setup.sh": "0546a0b183bc97f974dd26de023f6ddcbffd3437",
  "tools/pi_status.sh": "c131a6510c433285996917cb88367909eda8e677",
+ "tools/pi_wifi_fix.sh": "784ec5489c0a8f8cdfca5fc8919f18ff119e4c00",
  "tools/speaker_setup.sh": "574ebdfef7dfd84a15b1ca9ee83b93cb699f60f3",
  "tools/update_pi.ps1": "ceb16aaaf9e822a14369df07881e090f19a4e536",
  "tools/wifi_fix.ps1": "8258d31b150666e5e8bf85459470865471c22162"

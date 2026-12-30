@@ -18,6 +18,7 @@ Everything else are the workshop tools behind the [development notes](../docs/no
 | `show/` | Song shows from upload to screen. `build.sh` makes `show.wasm` for the web page |
 | `dance/` | Dance moves, and that STOP really stops them |
 | `page/`, `shutdown/` | Web page in a browser: song from a video, animations, SHUTDOWN |
+| `guide/` | The interactive settings guide at `/guide`: reads the robot's values, sends a change, undo |
 | `robot-model/` | Makes the 3D robot of the page and the pictures on the touch screen from the CAD parts |
 | `speaker/` | A sound card that is busy, late or gone |
 | `fake_stm32.py` | Pretends to be the STM32 on a serial port |
