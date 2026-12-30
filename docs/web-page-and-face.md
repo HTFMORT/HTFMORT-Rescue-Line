@@ -18,7 +18,7 @@
 
 ARM, STOP, battery and temperatures are always visible. During a run, everything that isn't needed for driving stops.
 
-`/guide` opens an interactive guide to all line settings. It draws what each slider changes and can send the values to the robot.
+`/guide` opens an interactive guide to all line settings. It draws what each slider changes and can send the values to the robot. It starts with a list of what is new and says for each point if it was seen on the real robot or only in the simulator. A small simulated robot drives six test courses with the line map on or off.
 
 Two small pixel robots, Mort and Vita, live on the page. They never send a command, and they can be switched off.
 

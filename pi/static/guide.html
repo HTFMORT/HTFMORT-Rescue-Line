@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HTFMORT settings guide</title>
-<meta name="claude:search" content="Interactive guide to the line-following settings of a RoboCup Junior Rescue Line robot. Move sliders to see the camera's view of the floor, where it steers and where it turns at green squares, try steering values on a small simulated course, see which pixels count as black line or green, and look up every setting or a symptom. Field-style white tiles with black tape, green, pink and cyan markings.">
+<meta name="claude:search" content="Interactive guide to the line-following settings of a RoboCup Junior Rescue Line robot. Move sliders to see the camera's view of the floor, where it steers and where it turns at green squares, try steering values and the line map on a small simulated course, see what counts as black, green, red or silver, how calibration and a lost line work, and look up every setting or a symptom. Field-style white tiles with black tape, green, pink and cyan markings.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
@@ -37,7 +37,7 @@ button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #top{background:var(--tile);color:#14171b;background-image:linear-gradient(var(--seam) 1px,transparent 1px),linear-gradient(90deg,var(--seam) 1px,transparent 1px);background-size:150px 150px;border-bottom:14px solid var(--tape);padding-bottom:28px}
 #top h1{font-size:clamp(34px,5.4vw,52px);font-stretch:118%;max-width:20ch}
 #top .lede{color:#4d555e}
-nav.scroll{display:flex;gap:8px;margin-top:20px;padding-bottom:4px}
+nav.scroll{display:flex;gap:8px;margin-top:20px;padding-bottom:4px;color-scheme:light;scrollbar-width:thin}
 nav a{flex:none;color:#14171b;text-decoration:none;font-weight:600;background:#fff;border:1.5px solid #d4d6d0;border-radius:999px;padding:9px 16px;font-size:15px}
 nav a:hover{border-color:#14171b}
 .rbar{margin-top:18px;background:#fff;border:1.5px solid #d4d6d0;border-radius:12px;padding:12px 14px;font-size:15px;color:#14171b;max-width:78ch}
@@ -54,13 +54,34 @@ body.robot{padding-bottom:110px}
 <header id="top" class="band">
   <div class="wrap">
     <h1>HTFMORT line&#8209;following settings</h1>
-    <p class="lede" style="margin-top:14px">Every slider in the robot page's <b>Line following</b> card, explained by moving it. The drawings start from your robot as it is now: camera 45° down, 180 mm high, 136 mm ahead of the turning centre.</p>
+    <p class="lede" style="margin-top:14px">Every slider and switch of the robot page's <b>Line</b> and <b>Calibrate</b> pages, explained by moving it. The drawings start from your robot's settings of December 30, 01:00: camera 49° down, 180 mm high, 83 mm ahead of the turning centre.</p>
     <nav class="scroll" aria-label="Sections">
-      <a href="#camera">Camera and view</a><a href="#symbols">Map symbols</a><a href="#steering">Steering playground</a><a href="#seeing">Seeing black and green</a><a href="#crossings">Green crossings</a><a href="#turns">90° turns</a><a href="#ramps">Ramps</a><a href="#gaps">Gaps</a><a href="#obstacles">Obstacles</a><a href="#goal">Red strip and distances</a><a href="#fix">What's going wrong?</a><a href="#all">All settings</a><a href="#order">Tuning order</a>
+      <a href="#new">What's new</a><a href="#camera">Camera and view</a><a href="#symbols">Map symbols</a><a href="#steering">Steering playground</a><a href="#seeing">Seeing black and green</a><a href="#calib">Calibrate page</a><a href="#crossings">Green crossings</a><a href="#turns">90° turns</a><a href="#ramps">Ramps</a><a href="#power">Least power</a><a href="#gaps">Gaps</a><a href="#lost">Lost line</a><a href="#obstacles">Obstacles</a><a href="#goal">Red strip and distances</a><a href="#fix">What's going wrong?</a><a href="#all">All settings</a><a href="#order">Tuning order</a>
     </nav>
     <div id="robotBar" class="rbar" role="status"></div>
   </div>
 </header>
+
+<style>
+#newList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(20px,3vw,40px);margin-top:12px}
+@media(max-width:760px){#newList{grid-template-columns:minmax(0,1fr)}}
+#newList a{display:block;color:inherit;text-decoration:none;border-bottom:1px solid var(--rule);padding:12px 0}
+#newList a:hover b{text-decoration:underline}
+#newList a[hidden]{display:none}
+#newList b{font-size:17px}
+#newList p{margin:4px 0 0;font-size:15px;color:var(--mut)}
+.tag{display:inline-block;font-size:13px;font-weight:700;border-radius:999px;padding:2px 10px;margin-left:8px;border:1.5px solid var(--rule);color:var(--mut);white-space:nowrap}
+.tag.rob{border-color:var(--acc);color:var(--acc)}
+.ctl.idle{opacity:.55}
+</style>
+<section id="new" class="band">
+  <div class="wrap">
+    <h2>What's new since December 20</h2>
+    <p class="lede" style="margin-top:10px">Tap one to see it explained. <b>Seen on the robot</b> means it did its job in a real run. <b>Not proven yet</b> means it only worked in the simulator or on recorded pictures: try it with a hand near STOP.</p>
+    <div class="row" id="newFlt" role="group" aria-label="Show" style="margin-top:14px"><button data-nf="" class="on">All</button><button data-nf="rob">Seen on the robot</button><button data-nf="sim">Not proven yet</button></div>
+    <div id="newList"></div>
+  </div>
+</section>
 
 <style>
 #camera .grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start;margin-top:22px}
@@ -137,14 +158,14 @@ body.robot{padding-bottom:110px}
 <section id="symbols" class="band">
   <div class="wrap">
     <h2>What the marks on the robot's map mean</h2>
-    <p class="lede" style="margin-top:10px">With <b>Preview</b> on, the Line following card shows the floor from above, as the robot measures it, and draws what it found on it. The camera picture gets the same marks. Tap a mark in the list to see it on the sample map.</p>
+    <p class="lede" style="margin-top:10px">With <b>Preview</b> on, the Line and Calibrate pages show the floor from above, as the robot measures it, and draws what it found on it. The camera picture gets the same marks. Tap a mark in the list to see it on the sample map.</p>
     <div class="grid">
       <div class="stick">
         <svg id="mapv" viewBox="0 0 300 255" role="img" aria-label="Sample of the robot's line map with the selected mark highlighted"></svg>
         <div id="scn" role="group" aria-label="Sample situation">
-          <button data-scn="0" class="on">Green crossing</button><button data-scn="1">Gap</button><button data-scn="2">Red strip</button><button data-scn="3">Silver strip</button><button data-scn="4">Obstacle</button><button data-scn="5">Wall</button>
+          <button data-scn="0" class="on">Green crossing</button><button data-scn="1">Gap</button><button data-scn="2">Red strip</button><button data-scn="3">Silver strip</button><button data-scn="4">Obstacle</button><button data-scn="5">Wall</button><button data-scn="6">Line length</button><button data-scn="7">Calibrate colours</button>
         </div>
-        <p style="font-size:14px;color:var(--mut);margin-top:10px">Drawn samples in the robot map's own colours, at your robot's camera position. Bottom of the map = nearest floor the camera sees (about 20 cm ahead of the turning centre).</p>
+        <p style="font-size:14px;color:var(--mut);margin-top:10px">Drawn samples in the robot map's own colours, at your robot's camera position. Bottom of the map = nearest floor it uses (about 15 cm ahead of the turning centre).</p>
       </div>
       <div id="keys"></div>
     </div>
@@ -166,12 +187,12 @@ body.robot{padding-bottom:110px}
 <section id="steering" class="band">
   <div class="wrap">
     <h2>Steering playground</h2>
-    <p class="lede" style="margin-top:10px">A small simulated robot with the same steering rule as the real one: it aims at the pink point on the line, the tracks differ more the further the point is to the side, and it spins on the spot when the point is too far round. It uses the camera view from the section above, so it can't see the floor under itself either.</p>
+    <p class="lede" style="margin-top:10px">A small simulated robot with the same steering rules as the real one. With <b>Line map</b> on it keeps the bends it has seen as points on the floor, drives up to each one and turns there as much as the line does. With it off it steers at a point on the line (pink) and turns on the spot only at corners. It uses the camera view from the section above, so it can't see the floor under itself either.</p>
     <div class="grid">
       <div>
         <canvas id="simc" width="800" height="600" aria-label="Simulated course seen from above with the robot driving along the black line"></canvas>
         <div class="chips" role="group" aria-label="Course">
-          <button data-course="curves" class="on">Curves</button><button data-course="corners">90° corners</button><button data-course="zigzag">Zigzag</button><button data-course="wiggle">Tight zigzag</button>
+          <button data-course="octagon" class="on">Octagon + 90°</button><button data-course="half">Half square</button><button data-course="curves">Curves</button><button data-course="corners">90° corners</button><button data-course="zigzag">Zigzag</button><button data-course="wiggle">Tight zigzag</button>
           <button id="simRun">Pause</button><button id="simRestart">Restart</button>
         </div>
         <div class="stat">
@@ -179,12 +200,13 @@ body.robot{padding-bottom:110px}
           <div><b id="sMax">0 mm</b><span>furthest off the line</span></div>
           <div><b id="sState">driving</b><span>state</span></div>
         </div>
-        <p id="simNote">Simplified: ideal tracks, no camera noise, picture 70 ms old like the real one; when it loses the line it keeps turning (sharp bend), drives on (gap) or sweeps to search, like the robot. Trail: green = within 15 mm of the line, yellow = within 40 mm, red = further. Try 90° corners with Corners on and off (orange ring = it drives up to that corner and turns there), and Tight zigzag, which it steers through like a curve.</p>
+        <p id="simNote">Simplified: ideal tracks, no camera noise, picture 70 ms old like the real one, so it is tidier than your robot. Trail: green = within 15 mm of the line, yellow = within 40 mm, red = further. Violet = the piece of line it knows, orange rings = bends it will turn at. Try each course with Line map on and off: on keeps closer to the line, but it stops at every bend, so a zigzag takes longer (37 s instead of 20 s on the robot simulator's test field).</p>
       </div>
       <div>
         <div id="drvCtl"></div>
         <div class="row" style="margin-top:14px"><button id="drvReset">Back to defaults</button></div>
         <p id="simVals"></p>
+        <p style="font-size:14px;color:var(--mut)">Line map hasn't driven on the real robot yet. With it off you have the way of driving that got the octagon with the 90° corner right 3 of 3 times on December 30.</p>
       </div>
     </div>
   </div>
@@ -204,7 +226,7 @@ body.robot{padding-bottom:110px}
 <section id="seeing" class="band">
   <div class="wrap">
     <h2>Seeing black and green</h2>
-    <p class="lede" style="margin-top:10px">Tune these with <b>Preview</b> and <b>Lights</b> on, on the real field. A pixel is black line when it is darker than <b>both</b> Black below × floor times the floor's brightness in that row, and Black max brightness.</p>
+    <p class="lede" style="margin-top:10px">Do this with <b>Preview</b> and <b>Lights</b> on, on the real field. The buttons on the Calibrate page set these values, the sliders are there too under <b>Set it by hand</b>. A pixel is black line when it is darker than <b>both</b> Black below × floor times the floor's brightness in that row, and Black max brightness.</p>
     <div class="grid">
       <div>
         <h3>Black line</h3>
@@ -212,16 +234,64 @@ body.robot{padding-bottom:110px}
         <div class="stat"><div><b id="bLine">–</b><span>of the line found</span></div><div><b id="bFalse">–</b><span>of the floor wrongly black</span></div><div><b id="bThr">–</b><span>threshold on bright floor</span></div></div>
         <p style="font-size:14px;color:var(--mut);margin-top:10px">Sample patch (made up): a line with a worn piece and a glare spot, a shadow across the left half, a dirty smudge on the right. Purple = counted as line.</p>
         <div id="blkCtl"></div>
+        <div class="row" style="margin-top:10px"><button id="bCal">Calibrate on this patch</button></div>
+        <p id="bCalRes" style="font-size:15px;margin-top:8px" aria-live="polite"></p>
       </div>
       <div>
         <h3>Green squares</h3>
-        <p style="margin-top:8px">Green counts when its hue is in the green range (35–95 until you calibrate), its saturation is at least Green min saturation and its brightness at least Green min brightness. Easiest: put a real square in front of the robot and press <b>Calibrate green</b> (Calibrate, on the robot's page). It measures the square and the floor and sets all three.</p>
+        <p style="margin-top:8px">Green counts when its hue is in the green range (35–95 until you calibrate), its saturation is at least Green min saturation and its brightness at least Green min brightness. Easiest: put a real square in front of the robot and press <b>Calibrate green</b> (Calibrate page). It measures the square and the floor and sets all three. Two extra rules since December 26: any <b>strong</b> green (hue 38–88, saturation from 120) counts too, because your mat has pale taped squares and darker printed ones, and nothing above hue 88 is ever green, because the floor under the LEDs lies at 90–107.</p>
         <div id="grnCtl"></div>
         <div class="row" style="margin-top:10px"><button id="gCal">Calibrate on the "Green square" sample</button><button id="gReset">Back to the defaults</button></div>
         <p id="gCalRes" style="font-size:15px;margin-top:8px"></p>
         <div class="sw" id="swatch"></div>
         <p style="font-size:14px;color:var(--mut);margin-top:10px">Sample colours, in OpenCV HSV (hue 0–180, saturation and brightness 0–255).</p>
       </div>
+    </div>
+  </div>
+</section>
+
+<style>
+#calib{background:var(--panel)}
+.cal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 clamp(20px,3vw,40px);margin-top:18px}
+@media(max-width:860px){.cal{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.cal{grid-template-columns:minmax(0,1fr)}}
+.cal div{border-top:3px solid var(--ink);padding:10px 0 18px}
+.cal b{font-size:18px}
+.cal p{font-size:15px;margin:4px 0 0}
+.cal small{display:block;font-size:14px;color:var(--mut);margin-top:4px}
+</style>
+<section id="calib" class="band">
+  <div class="wrap">
+    <h2>The Calibrate page</h2>
+    <p class="lede" style="margin-top:10px">Press a button and the robot measures, saves and shows old and new values. <b>Undo</b> brings the old ones back. On a new field do the colours again, in the light of the run. The camera position can stay from home, so no straight line is needed there. Tried in the simulator and on your recordings, not on the robot yet.</p>
+    <div class="cal" id="calCards"></div>
+    <div class="demo sub">
+      <div>
+        <h3>Camera position: is the line straight enough?</h3>
+        <svg class="pic" style="margin-top:12px" id="strv" viewBox="0 0 520 300" role="img" aria-label="The line in front of the robot, and what the check sees" style="margin-top:10px"></svg>
+        <p class="res" id="strRes" aria-live="polite"></p>
+      </div>
+      <div>
+        <div id="strCtl"></div>
+        <p class="envnote">The three sliders are the line in front of the robot, not settings. A bent line would give a wrong turn and side offset of the camera, and then every distance is off.</p>
+      </div>
+    </div>
+    <div class="demo sub">
+      <div>
+        <h3>Check it with a ruler</h3>
+        <p style="margin-top:8px">With Preview on, a white line with a mark every 5 cm runs along the black line and shows its length: to the crossing, to its end, or in view. Lay a real ruler beside it, 0 where the line comes into the picture.</p>
+        <svg class="pic" id="rulv" viewBox="0 0 520 150" role="img" aria-label="A real ruler and the length the robot shows"></svg>
+        <p class="res" id="rulRes" aria-live="polite"></p>
+      </div>
+      <div><div id="rulCtl"></div></div>
+    </div>
+    <div class="demo sub">
+      <div>
+        <h3>Driven distance</h3>
+        <p style="margin-top:8px">The encoder on the left track (M1) counts while it drives. How many mm one count is was only calculated: 0.0859. Measure it once: <b>Start here</b>, drive exactly 1 m straight ahead on the Drive page, come back, <b>Save</b>.</p>
+        <p class="res" id="encRes" aria-live="polite"></p>
+      </div>
+      <div><div id="encCtl"></div></div>
     </div>
   </div>
 </section>
@@ -263,7 +333,7 @@ body.robot{padding-bottom:110px}
 <section id="turns" class="band" style="background:var(--panel)">
   <div class="wrap">
     <h2>90° turns on the spot</h2>
-    <p class="lede" style="margin-top:10px">Green turns, sharp corners, obstacle dodges and the search all use the STM32's gyro turn: full power first, less from 45° before the end down to the min, motors off a little early because the robot coasts on (it learns how much), then it checks and corrects if it is more than 4° off. If it hasn't moved for half a second it adds 10 %.</p>
+    <p class="lede" style="margin-top:10px">Green turns, sharp corners, obstacle dodges and the search all use the STM32's gyro turn: full power first, less from 45° before the end down to the min, motors off a little early because the robot coasts on (it learns how much), then it checks and corrects if it is more than 4° off. If it hasn't moved for half a second it adds 10 %. When a weak battery makes the turn run out of time, the rest is turned once more with more power.</p>
     <div class="demo">
       <div>
         <svg class="pic" id="turnv" viewBox="0 0 560 280" role="img" aria-label="The robot turning 90 degrees and a chart of its angle over time"></svg>
@@ -273,6 +343,18 @@ body.robot{padding-bottom:110px}
       <div>
         <div id="turnCtl"></div>
         <p class="envnote">The floor slider is not a setting: it is how hard your floor is to turn on. Model with made-up motor numbers: it shows which way to move a setting, not exact values.</p>
+      </div>
+    </div>
+    <div class="demo sub">
+      <div>
+        <h3>Learn turn point</h3>
+        <p style="margin-top:8px">After a 90° turn it looks where the new line is and corrects Turn after crossing. Since December 30 one turn moves it by 10 mm at most and never beyond 40 mm by itself: on a wave in the mat one bad turn had taken it from 25 to 70 mm, and the next run turned far too late.</p>
+        <div id="lrnBars"></div>
+        <p class="res" id="lrnRes" aria-live="polite"></p>
+      </div>
+      <div>
+        <div id="lrnCtl"></div>
+        <p class="envnote">The right value is not a setting: it is where your robot really has to turn. Start with 0 on yours, 30 was saved on December 30.</p>
       </div>
     </div>
   </div>
@@ -296,10 +378,33 @@ body.robot{padding-bottom:110px}
   </div>
 </section>
 
+<section id="power" class="band">
+  <div class="wrap">
+    <h2>Least power, and getting stuck</h2>
+    <p class="lede" style="margin-top:10px">Least power that moves it lifts every moving track to at least this. Too high and it swallows the steering: both tracks get the same and the robot drives straight on beside the line. So from 6° off the line it now stops one track until it points the right way again.</p>
+    <div class="demo">
+      <div>
+        <div id="pwBars"></div>
+        <p class="res" id="pwRes" aria-live="polite"></p>
+      </div>
+      <div>
+        <div id="pwCtl"></div>
+        <p class="envnote">Uses Speed %, Steering and Spin above ° from the playground. How fast it turns was measured in your run logs of December 26, at 10.8 V.</p>
+      </div>
+    </div>
+    <div class="cal" style="margin-top:28px">
+      <div><b>Stuck on the flat</b><p>It raises Least power by itself and saves it, up to 45 % at most (your decision). Stuck three times in a row there: it stops and says so.</p></div>
+      <div><b>Stuck on a ramp</b><p>It raises only Ramp up speed, up to 80 %. Least power stays, or it would be too fast on the flat.</p></div>
+      <div><b>Slower than it should be</b><p>Encoder and camera notice it and it adds power for the moment, up to 45 %. Nothing is saved.</p></div>
+    </div>
+    <p style="font-size:15px;color:var(--mut)">After charging the battery set Least power back to 0: a value it learned with an empty battery is too much for a full one.</p>
+  </div>
+</section>
+
 <section id="gaps" class="band" style="background:var(--panel)">
   <div class="wrap">
     <h2>Gaps in the line</h2>
-    <p class="lede" style="margin-top:10px">Straight lines can have gaps of up to 20 cm. Your camera sees 17 cm of floor ahead (the box), so it sees across short gaps and simply keeps following. For longer ones it drives straight on with the gyro holding the heading, at Gap / blind speed, for up to Gap: look up to mm, until the line comes back into view.</p>
+    <p class="lede" style="margin-top:10px">Straight lines can have gaps of up to 20 cm. Your camera sees 17 cm of floor ahead (the box), so it sees across short gaps and simply keeps following. For longer ones it drives straight on with the gyro holding the heading, at Gap / blind speed, for up to Gap: look up to mm, until the line comes back into view. Right behind a bend it first backs up and looks left and right, because another bend is more likely there than a gap.</p>
     <div class="demo">
       <div>
         <svg class="pic" id="gapv" viewBox="0 0 520 380" role="img" aria-label="The robot crossing a gap in the line"></svg>
@@ -314,10 +419,37 @@ body.robot{padding-bottom:110px}
   </div>
 </section>
 
-<section id="obstacles" class="band">
+<section id="lost" class="band">
+  <div class="wrap">
+    <h2>When the line is lost</h2>
+    <p class="lede" style="margin-top:10px">On your mat other parts of the course lie close by, so the first black thing it sees is often the wrong one. These are the questions it asks while it turns to find the line. Move the piece and change what it is.</p>
+    <div class="demo">
+      <div>
+        <svg class="pic" id="losv" viewBox="0 0 520 330" role="img" aria-label="The robot from above, turning to look for the line, with a black piece in view"></svg>
+        <div class="flow" id="losFlow"></div>
+        <p class="res" id="losRes" aria-live="polite"></p>
+      </div>
+      <div>
+        <div class="chips" id="losKind" role="group" aria-label="What it sees" style="margin-top:0"></div>
+        <div id="losCtl"></div>
+        <p class="envnote">The piece in view is the field, not a setting. The 6 cm rule worked on December 30: octagon with the 90° corner behind it right 3 of 3 times. The memory of the way it came is not proven on the robot yet. In one run, after leaving the mat, it twice took a good line for the one it came along.</p>
+        <h3 style="margin-top:22px">In this order</h3>
+        <ol style="padding-left:1.3em;margin:10px 0 0;font-size:15px">
+          <li>Line left the picture in a bend: turn that way, up to about 105°, then look on the other side.</li>
+          <li>Line simply ended: straight on, up to Gap: look up to mm.</li>
+          <li>Back to the last place where it surely was on the line, facing the way it drove there.</li>
+          <li>Look all round in steps of 30°. The way it came is not taken.</li>
+          <li>Back up 10 cm and look all round once more. Then it stops with "line lost".</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="obstacles" class="band" style="background:var(--panel)">
   <div class="wrap">
     <h2>Obstacles and walls</h2>
-    <p class="lede" style="margin-top:10px">Obstacles are at least 15 cm tall, sit on the line and cover at most one tile. Three steps: is it tall, is it an obstacle or a wall, and can it get round it without touching it.</p>
+    <p class="lede" style="margin-top:10px">Obstacles are at least 15 cm tall, sit on the line and cover at most one tile. Three steps: is it tall, is it an obstacle or a wall, and can it get round it without touching it. Small things (under 6 cm wide or only a few depth points) count only when they really come closer while it drives: noise of the depth camera had sent it round obstacles that weren't there.</p>
     <div class="demo">
       <div>
         <h3>Is it tall?</h3>
@@ -337,33 +469,42 @@ body.robot{padding-bottom:110px}
     <div class="demo sub">
       <div>
         <h3>Going round it</h3>
-        <svg class="pic" id="obdv" viewBox="0 0 520 560" role="img" aria-label="Top view of the path the robot takes around an obstacle"></svg>
+        <svg class="pic" style="margin-top:12px" id="obdv" viewBox="0 0 520 560" role="img" aria-label="Top view of the path the robot takes around an obstacle"></svg>
         <p class="res" id="obdRes" aria-live="polite"></p>
       </div>
       <div>
         <div id="obdCtl"></div>
         <div class="chips" id="obSide" role="group" aria-label="Obstacle side"><button data-side="auto" class="on">auto</button><button data-side="left">left</button><button data-side="right">right</button></div>
-        <p class="envnote">The robot's footprint is from the CAD: 194 mm wide, 129 mm behind and 146 mm in front of the turning centre (arm and claws not counted). Obstacle size is the field, not a setting. "auto" goes round on the side with more free floor; drawn here on the right.</p>
+        <p class="envnote">Since December 26 the two sliders are the <b>least</b> it drives: it works out the rest from the size it sees, its own width and Robot front (250 mm on yours, with the claws). Only simulated so far. Footprint: 194 mm wide and 129 mm behind the turning centre from the CAD, the nose drawn as wide as the body. Obstacle size is the field, not a setting. "auto" goes round on the side with more free floor; drawn here on the right.</p>
       </div>
     </div>
   </div>
 </section>
 
-<section id="goal" class="band" style="background:var(--panel)">
+<section id="goal" class="band">
   <div class="wrap">
     <h2>Red strip, distances and the end</h2>
     <div class="demo">
       <div>
         <h3>Seeing the red strip</h3>
-        <p style="margin-top:8px">The goal tile has a 25 × 300 mm red strip. Red counts when its hue is 0–8 or 170–180 and it is saturated and bright enough.</p>
+        <p style="margin-top:8px">The goal tile has a 25 × 300 mm red strip. Red counts when its hue is 0–8 or 170–180 (Calibrate red can widen that) and it is saturated and bright enough. It must also lie <b>across</b> the line, 40° or more: the red edge of your mat runs along beside it and had stopped 5 of 7 runs. Checked on recorded pictures and in the simulator.</p>
         <div class="sw" id="redSw"></div>
       </div>
       <div><div id="redCtl"></div></div>
     </div>
     <div class="demo sub">
       <div>
+        <h3>Seeing the silver strip</h3>
+        <p style="margin-top:8px">Silver is grey: hardly any colour, darker than the floor but not black, or shining when the floor doesn't. It must also be a band across the way, as deep as the tape. <b>Calibrate silver</b> (black first) finds the values. It has never seen your real tape.</p>
+        <div class="sw" id="silSw"></div>
+      </div>
+      <div><div id="silCtl"></div></div>
+    </div>
+    <div class="demo sub">
+      <div>
         <h3>Distances it can't see</h3>
-        <p style="margin-top:8px">Under itself it can't see, so for the last bit before a green turn, the goal stop and the obstacle dodge it counts distance from its track power × Speed at 100 % mm/s. It corrects that number while running from crossings and the red strip moving in the picture, but only within 0.6–1.6 × your setting.</p>
+        <p style="margin-top:8px">Under itself it can't see, so for the last bit before a green turn, the goal stop, the obstacle dodge and the line map it needs the distance it drove. Since December 27 that comes from the encoder on the left track (M1) and the gyro, and the camera checks it on the floor pictures. The right encoder stays off, your decision. If M1 stops counting, it goes back to track power × Speed at 100 % mm/s, which it corrects while running, but only within 0.6–1.6 × your setting.</p>
+        <div class="chips" id="distSrc" role="group" aria-label="Distance from"><button data-src="enc" class="on">Encoder counts</button><button data-src="pow">No encoder: track power</button></div>
         <div id="distBars"></div>
       </div>
       <div><div id="distCtl"></div></div>
@@ -390,7 +531,7 @@ body.robot{padding-bottom:110px}
 #fixOut .arr.dn{color:var(--red)}
 #fixOut a{color:inherit}
 </style>
-<section id="fix" class="band">
+<section id="fix" class="band" style="background:var(--panel)">
   <div class="wrap">
     <h2>What's going wrong?</h2>
     <p class="lede" style="margin-top:10px">Pick what you see the robot do. Change one setting at a time, a little, then try again.</p>
@@ -400,7 +541,6 @@ body.robot{padding-bottom:110px}
 </section>
 
 <style>
-#all{background:var(--panel)}
 #all .bar{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;align-items:center}
 #q{flex:1 1 260px;min-width:0}
 .sec{margin-top:30px}
@@ -423,7 +563,7 @@ body.robot{padding-bottom:110px}
 <section id="all" class="band">
   <div class="wrap">
     <h2>All settings</h2>
-    <p class="lede" style="margin-top:10px">Same labels as the sliders on the robot's page. They take effect at once and are saved on the Pi by themselves. Black mark on the bar = default, green = your robot's value where it differs. Speeds are command %: the firmware turns 1–100 % into 40–100 % real power (speed 40 is really 64 %).</p>
+    <p class="lede" style="margin-top:10px">Same labels as on the robot's page. They take effect at once and are saved on the Pi by themselves. Black mark on the bar = default, green = your robot's value where it differs (<span id="refSrc">as saved on December 30, 01:00</span>). Speeds are command %: the firmware turns 1–100 % into 40–100 % real power (speed 40 is really 64 %).</p>
     <div class="bar"><input type="search" id="q" placeholder="Find a setting (e.g. turn, green, ramp)" aria-label="Find a setting"><button id="qClear">Show all</button></div>
     <div id="ref"></div>
   </div>
@@ -445,15 +585,18 @@ body.robot{padding-bottom:110px}
       <h2>Tuning order</h2>
       <p class="lede" style="margin-top:10px">From the camera outwards: a wrong camera setting looks like a steering problem.</p>
       <ol>
-        <li><b>Tilt and arm</b>Servos card: tilt the camera down until the map shows floor from just in front of the robot, press <b>Save tilt</b>. Put the shoulder up and the claws closed, out of the camera's view, press <b>Save arm pose</b>.</li>
-        <li><b>Calibrate</b>On the Calibrate page. Robot centred on a straight line, pointing along it: <b>Calibrate on a straight line</b>. The depth camera measures pitch, roll and lens height; the line gives yaw and the side offset. The line should then run straight up the map and measure 20–24 mm.</li>
-        <li><b>Check Camera ahead of turning centre = 136</b>Set once by the update; Calibrate can't measure it.</li>
-        <li><b>Seeing</b>Lights and Preview on, push the robot by hand over every tile type. Line purple, squares with green circles, red and silver strips with boxes.</li>
+        <li><b>Battery</b>Charge it first. With a weak one it turns too little and learns a Least power that is too high for later.</li>
+        <li><b>Tilt and arm</b>Line, Camera &amp; arm: tilt the camera down until the map shows floor from just in front of the robot, press <b>Save tilt</b>. Put the shoulder up and the claws closed, out of the camera's view, press <b>Save arm pose</b>.</li>
+        <li><b>Camera position</b>Calibrate page, at home: robot centred on a straight line, pointing along it, <b>Calibrate on a straight line</b>. The depth camera measures pitch, roll and lens height; the line gives yaw and the side offset. The line should then run straight up the map and measure 20–24 mm. No straight line: <b>Only tilt and height</b>.</li>
+        <li><b>Camera ahead of turning centre</b>Calibrate can't measure it: 83 on your robot since December 29. Change it only when the camera sits somewhere else.</li>
+        <li><b>Colours</b>Calibrate page, on the field, Lights on: black, green, red, then silver. Push the robot by hand over every tile type: line violet, squares with green circles, red and silver strips with boxes. Lay a ruler on the line and compare.</li>
+        <li><b>Driven distance</b>Calibrate page: drive exactly 1 m and save.</li>
         <li><b>Ramp tilt</b>Lift the nose: the tilt must go up. If it goes down press the sign button; if it hardly moves switch pit / rol.</li>
-        <li><b>Steering</b>Speed 30–40 on curves only: Steering, Steering damping, Look ahead.</li>
-        <li><b>Crossings</b>Green crossings: Turn after crossing, then the 90° turn powers.</li>
-        <li><b>Gaps, ramps, obstacles</b>One tile at a time.</li>
-        <li><b>Speed</b>Up in steps of 5, rechecking steps 6–8 each time.</li>
+        <li><b>Turn after crossing to 0</b>Then let Learn turn point find the rest.</li>
+        <li><b>Line map</b>Octagon, half square and zigzag, with a hand near STOP. If it goes wrong: Line, Seeing, Line map off, and run the same course again.</li>
+        <li><b>Steering</b>Slowly, on curves: Steering, Steering damping. Look ahead only counts with Line map off.</li>
+        <li><b>Crossings, gaps, ramps, obstacles</b>One tile at a time.</li>
+        <li><b>Speed</b>Up in steps of 5, repeating the last three steps each time.</li>
       </ol>
     </div>
     <div>
@@ -461,13 +604,15 @@ body.robot{padding-bottom:110px}
       <dl>
         <dt>Preview</dt><dd>Line vision without driving: the map and the camera picture with their marks (see <a href="#symbols" style="color:inherit">Map symbols</a>). The white line with marks every 5 cm is the length of the black line in view, measured with the saved camera position: lay a ruler on the line and compare.</dd>
         <dt>Save tilt / Save arm pose</dt><dd>Store the camera servo (<code>cam_line</code>) and the shoulder + claws (<code>arm_line</code>). Every run starts with them there; the arm goes back there after the evacuation zone.</dd>
-        <dt>Calibrate black, red, silver</dt><dd>Calibrate page. Black: any piece of line and floor in view. Red: the goal strip, no carpet in view. Silver: straight in front of the strip. Each sets its own limits between the tape and the floor. Undo brings the old values back.</dd>
+        <dt>Calibrate black, red, silver</dt><dd>Calibrate page (see <a href="#calib" style="color:inherit">The Calibrate page</a>). Black: any piece of line and floor in view. Red: the goal strip, no carpet in view. Silver: straight in front of the strip. Each sets its own limits between the tape and the floor. Undo brings the old values back.</dd>
         <dt>Calibrate green</dt><dd>Calibrate page: with one or more green squares in front of the robot, measures their colour against the floor and sets the green hue range, Green min saturation and Green min brightness. Other green-looking spots of a different colour are ignored and kept out. With Lights on it switches the LED strip to the run light while it measures.</dd>
         <dt>Calibrate on a straight line</dt><dd>Measures pitch, roll and height from the floor (depth camera), yaw and side offset from the line. A line that isn't straight is refused while <b>Refuse bent lines</b> is on. <b>Only tilt and height</b> needs no line.</dd>
-        <dt>Defaults</dt><dd>Driving and colour settings back to default. Keeps the camera position, map range, Hide floor and Robot front.</dd>
-        <dt>Lights, Obstacles, Silver, Switch 1, Learn turn point, Beeps, Corners, Line map</dt><dd>Line map: the robot drives along the line in mm, up to the point of every bend, and turns there as much as the line does; off = the way of driving before Dec 30. Corners: at a sharp corner with no green square (orange circle on the map) it drives up to the corner and turns there with the gyro, instead of steering at what it sees. Learn turn point: after each green turn or corner it measures where the new line is and corrects Turn after crossing mm (saved). White LEDs during the run (steady light for the camera); obstacle detection with the depth camera; silver strip detection; DIP switch 1 starts and stops the run; beeps: at a green crossing when it decides (short and high = one square, turn left or right; long and low = squares on both sides, turn round) and at the red strip (low then high).</dd>
+        <dt>Defaults</dt><dd>Driving <b>and colour</b> settings back to default, so calibrate the colours again afterwards. Keeps the camera position, map range, Hide floor, Robot front, the driven distance and Refuse bent lines.</dd>
+        <dt>The switches under Line, Seeing</dt><dd>Each one is explained under <a href="#s-line-map" style="color:inherit">All settings, Switches</a>.</dd>
+        <dt>Encoders</dt><dd>On the Drive page: reading, way since zero, driven cm and speed of both tracks. "M2 gives no signal" is normal on your robot.</dd>
         <dt>File-only settings</dt><dd>No slider. Stop the server (<code>sudo systemctl stop htfmort-panel</code>), edit the <code>"line"</code> section of <code>pi/config.json</code> on the Pi, start it again. Never copy the laptop's <code>config.json</code> over the Pi's: the Pi's has the taught poses and the pickup spot.</dd>
-        <dt>Logs</dt><dd>Every run: <code>pi/logs/line_&lt;date&gt;.csv</code> (what it saw and did, frame by frame) and pictures of the key moments in <code>pi/logs/line_&lt;date&gt;/</code>.</dd>
+        <dt>Record runs, watch the run</dt><dd>Every run films itself: camera and map with the pink point, 8 pictures a second, about 12 MB a minute. Line, Run, <b>Run logs and pictures</b>, then "watch the run". All recordings together stay under 2 GB, then the oldest one goes. The settings of the run are saved with it.</dd>
+        <dt>Logs</dt><dd>Every run: <code>pi/logs/line_&lt;date&gt;.csv</code> (what it saw and did, picture by picture) and pictures of the key moments in <code>pi/logs/line_&lt;date&gt;/</code>. Useful events: <code>bend</code> and <code>look</code> (line map), <code>encoders</code>, <code>turn_learn</code>, <code>stuck</code>, <code>own_way</code> (the line it came along).</dd>
       </dl>
     </div>
   </div>
@@ -478,7 +623,13 @@ body.robot{padding-bottom:110px}
 {
 const D = Math.PI / 180, $ = s => document.querySelector(s);
 const ON_ROBOT = location.protocol === "http:" && /\/guide(\.html)?$/.test(location.pathname);
-const ROBOT = {pitch: 45, yaw: 9.3, roll: 0, cam_h: 180, cam_y: 136, cam_x: -62, look: 60, offset: 10, map_y1: 486, mask_y: 0, front: 150, obst: 110};
+// the robot's settings as saved with its run of Dec 30, 2026, 01:00 (Line map came after that run)
+const SAVED = {cam_x_mm: -67.8, cam_y_mm: 83, cam_h_mm: 179.5, pitch_deg: 48.7, roll_deg: -1.3, yaw_deg: 2.5, front_mm: 250, map_y1_mm: 400, mask_y_mm: 0, look_mm: 150,
+  black_ratio: 0.59, black_max_v: 156, green_s: 46, green_v: 52, red_s: 145, red_v: 50, silver_s: 50, silver_hi: 0.88, obst_h_mm: 90, obst_mm: 110, obst_wall_w_mm: 350, obst_white_s: 50, light_bri: 160,
+  speed: 15, steer_kp: 1.5, steer_kd: 0.4, pivot_deg: 65, pivot_pct: 30, turn_pct: 54, turn_min_pct: 30, move_min: 0, speed_mm_s: 300, cross_offset_mm: 30, corner_deg: 55, gap_speed: 35, gap_mm: 290,
+  ramp_deg: 9, ramp_up_speed: 11, ramp_down_speed: 7, obst_out_mm: 200, obst_pass_mm: 380, goal_wait_s: 6, enc_mm: 0.0859};
+const ROBOT = {pitch: 48.7, yaw: 2.5, roll: -1.3, cam_h: 179.5, cam_y: 83, cam_x: -67.8, look: 150, offset: 30, map_y1: 400, mask_y: 0, front: 250, obst: 110};
+const ROBOT_OLD = {pitch: 45, yaw: 9.3, roll: 0, cam_h: 180, cam_y: 136, cam_x: -62, look: 60, offset: 10, map_y1: 486, mask_y: 0, front: 150, obst: 110};
 const S = Object.assign({}, ROBOT);
 const FOV = {h: 64, v: 50}, CROSS = 420, GEO = {mmps: 300, tm: 40};
 let MAP_Y0 = 146, BOX_X = 90, BOX_Y = 170, ENTRY = 50, afterChange = null;
@@ -486,6 +637,17 @@ const store = {get(k) {try {return JSON.parse(localStorage.getItem(k))} catch (e
   set(k, v) {try {localStorage.setItem(k, JSON.stringify(v))} catch (e) {}}};
 
 // ---------- slider helper
+// an on / off switch like the robot page's
+function toggle(box, id, label, obj, key, help, onch) {
+  const d = document.createElement("div");
+  d.className = "ctl";
+  d.innerHTML = `<div class="top"><label for="${id}">${label}</label></div><div class="row"><button id="${id}" aria-pressed="false"></button></div><small>${help}</small>`;
+  const b = d.querySelector("button");
+  const show = () => {b.textContent = obj[key] ? "On" : "Off"; b.classList.toggle("on", !!obj[key]); b.setAttribute("aria-pressed", !!obj[key])};
+  b.addEventListener("click", () => {obj[key] = !obj[key]; show(); onch(); if (afterChange) afterChange()});
+  box.appendChild(d); show();
+  return {set(v) {obj[key] = !!v; show()}};
+}
 function slider(box, id, label, min, max, step, obj, key, help, onch, unit) {
   const d = document.createElement("div");
   d.className = "ctl";
@@ -493,7 +655,7 @@ function slider(box, id, label, min, max, step, obj, key, help, onch, unit) {
   d.querySelector("label").textContent = label;
   d.querySelector("small").textContent = help;
   const inp = d.querySelector("input"), out = d.querySelector("output");
-  const show = () => {out.textContent = (+obj[key]).toFixed(step < 0.1 ? 2 : step < 1 ? 1 : 0) + (unit || "")};
+  const show = () => {out.textContent = (+obj[key]).toFixed(step < 0.01 ? 4 : step < 0.1 ? 2 : step < 1 ? 1 : 0) + (unit || "")};
   inp.value = obj[key]; show();
   inp.addEventListener("input", () => {obj[key] = +inp.value; show(); onch(); if (afterChange) afterChange()});
   box.appendChild(d);
@@ -600,7 +762,7 @@ function drawSide() {
   // robot: tracks + body + mast
   el("rect", {x: X(-129), y: Z(60), width: X(137) - X(-129), height: Z(0) - Z(60), rx: 16, fill: "#4a4f57"}, svg);
   el("rect", {x: X(-124), y: Z(140), width: X(146) - X(-124), height: Z(55) - Z(140), rx: 6, fill: "#262a30"}, svg);
-  el("rect", {x: X(S.cam_y) - 4, y: Z(S.cam_h), width: 8, height: Z(140) - Z(S.cam_h), fill: "#262a30"}, svg);
+  el("rect", {x: X(S.cam_y) - 4, y: Z(S.cam_h), width: 8, height: Math.max(0, Z(140) - Z(S.cam_h)), fill: "#262a30"}, svg);
   el("g", {transform: `translate(${X(S.cam_y)} ${Z(S.cam_h)}) rotate(${S.pitch})`}, svg).innerHTML = '<rect x="-9" y="-11" width="18" height="22" rx="3" fill="#0e1013"/>';
   el("circle", {cx: X(0), cy: Z(0), r: 5, fill: "#fff", stroke: "#0e1013", "stroke-width": 2}, svg);
   const t = (x, y, s, a, c) => el("text", {x, y, "font-size": 21, "font-weight": 700, fill: c || "#14171b", "text-anchor": a || "middle"}, svg, s);
@@ -617,9 +779,10 @@ function camText() {
   $("#nLook").textContent = Math.round(V.yNear + S.look) + " mm";
   $("#nTurn").textContent = (S.offset >= 0 ? "+" : "") + S.offset + " mm";
   const w = [];
-  if (S.cam_y !== 136) {
-    const d = 136 - S.cam_y;
-    w.push(`Your robot's camera is 136 mm ahead (CAD). With ${S.cam_y} mm the robot thinks everything is ${Math.abs(d)} mm ${d > 0 ? "nearer" : "farther"} than it is: green turns, the goal stop and obstacle dodges come ${Math.abs(d)} mm ${d > 0 ? "early" : "late"}.`);
+  const camY = robotLine && typeof robotLine.cam_y_mm === "number" ? robotLine.cam_y_mm : ROBOT.cam_y;
+  if (S.cam_y !== camY) {
+    const d = camY - S.cam_y;
+    w.push(`Your robot has ${camY} mm saved here. With ${S.cam_y} mm the robot thinks everything is ${Math.abs(d)} mm ${d > 0 ? "nearer" : "farther"} than it is: green turns, the goal stop and obstacle dodges come ${Math.abs(d)} mm ${d > 0 ? "early" : "late"}.`);
   }
   if (S.pitch < 35) w.push("The camera looks almost straight ahead: the map gets very stretched far away. Tilt it down to 45–60°.");
   if (V.near > S.front + 120) w.push(`It only sees floor ${Math.round(V.near - S.front)} mm past the robot's front: tilt the camera down more, or bends right in front of the robot are missed.`);
@@ -627,24 +790,25 @@ function camText() {
   if (S.map_y1 < V.yNear + BOX_Y) w.push("Map reaches ends before the box does: the robot looks less far ahead than it could.");
   $("#camWarn").innerHTML = w.map(x => `<div>${x}</div>`).join("");
 }
-function camAll() {drawTop(); drawSide(); camText(); store.set("htf_cam", S); simCam(); if (typeof drvH !== "undefined" && drvH.look) drvH.look.set(S.look)}
+function camAll() {drawTop(); drawSide(); camText(); store.set("htf_cam", Object.assign({v: 2}, S)); simCam(); if (typeof drvH !== "undefined" && drvH.look) drvH.look.set(S.look)}
 
 const camCtls = [
   ["cPitch", "Pitch (down) °", 10, 89, 0.5, "pitch", "How far the camera looks down. Calibrate measures it.", "°"],
   ["cH", "Lens height mm", 80, 400, 1, "cam_h", "Lens above the floor; scales every distance. Calibrate measures it.", " mm"],
-  ["cY", "Camera ahead of turning centre mm", -100, 250, 1, "cam_y", "Can't be calibrated. 136 from the CAD.", " mm"],
+  ["cY", "Camera ahead of turning centre mm", -100, 250, 1, "cam_y", "Calibrate can't measure it. 83 on your robot since December 29.", " mm"],
   ["cX", "Camera right of centre mm", -150, 150, 1, "cam_x", "Negative = left. Calibrate sets it.", " mm"],
   ["cYaw", "Yaw (right) °", -20, 20, 0.1, "yaw", "Camera turned to the right. Calibrate sets it so a straight line runs straight up the map.", "°"],
   ["cRoll", "Roll °", -15, 15, 0.1, "roll", "Camera tilted sideways. Calibrate measures it from the floor.", "°"]];
 const useCtls = [
-  ["uLook", "Look ahead mm", 20, 160, 5, "look", "How far along the line, from the nearest floor it sees, the target is.", " mm"],
-  ["uOff", "Turn after crossing mm", -200, 100, 5, "offset", "At a green crossing: turns when the crossing's centre is this far past the turning centre. With Learn turn point on, the robot corrects it after every green turn.", " mm"],
+  ["uLook", "Look ahead mm", 20, 160, 5, "look", "How far along the line, from the nearest floor it sees, the target is. With Line map on it hardly counts: then it aims 12 cm ahead on the straight piece it is on.", " mm"],
+  ["uOff", "Turn after crossing mm", -200, 100, 5, "offset", "At a green crossing, a corner and every bend of the line map: turns when the point is this far past the turning centre. With Learn turn point on, the robot corrects it after 90° turns, 10 mm at a time.", " mm"],
   ["uMap", "Map reaches mm", 200, 600, 10, "map_y1", "Farthest floor used.", " mm"],
   ["uMask", "Hide floor nearer than mm", 0, 250, 5, "mask_y", "Only if the robot's own parts show at the bottom of the map.", " mm"],
-  ["uFront", "Robot front ahead of turning centre mm", 50, 250, 5, "front", "Front edge (CAD: 150). Obstacle distances count from here.", " mm"],
+  ["uFront", "Robot front ahead of turning centre mm", 50, 250, 5, "front", "Front edge. 250 on your robot, with the claws. Obstacle distances count from here.", " mm"],
   ["uObst", "Obstacle closer than mm", 40, 300, 5, "obst", "Goes round an obstacle once it is this close to the front.", " mm"]];
 const saved = store.get("htf_cam");
-if (saved) for (const k in ROBOT) if (typeof saved[k] === "number") S[k] = saved[k];
+// (kept by the older guide: what still stood at the robot's old values moves to the new ones)
+if (saved) for (const k in ROBOT) if (typeof saved[k] === "number" && (saved.v === 2 || saved[k] !== ROBOT_OLD[k])) S[k] = saved[k];
 const camH = {};
 camCtls.forEach(c => camH[c[5]] = slider($("#camCtl"), c[0], c[1], c[2], c[3], c[4], S, c[5], c[6], camAll, c[7]));
 useCtls.forEach(c => camH[c[5]] = slider($("#useCtl"), c[0], c[1], c[2], c[3], c[4], S, c[5], c[6], camAll, c[7]));
@@ -687,6 +851,14 @@ function mapScene(n) {
     body = seg(0, 140, 0, 318) + `<rect x="${MX(-150)}" y="${MY(345)}" width="${300 * 0.75}" height="${25 * 0.75}" fill="#b4b4ae"/>` +
       [...Array(24)].map((_, i) => `<circle cx="${MX(-140 + i * 12)}" cy="${MY(332 + (i % 3) * 5)}" r="1" fill="#fafafa"/>`).join("");
     over = `<rect data-k="silverbox" x="${MX(-bx)}" y="${MY(345)}" width="${bx * 1.5}" height="${25 * 0.75}" fill="none" stroke="${C_.silver}" stroke-width="2"/>` + xEnd(0, 316) + tgt(0, yN + 60) + hud("FOLLOW");
+  } else if (n === 6) {
+    body = seg(0, 140, 0, 345) + seg(-210, 345, 210, 345);
+    const y0 = yN + 4, m = [];
+    for (let d = 0; d <= 190; d += 50) m.push(`<line x1="${MX(d % 100 ? -8 : -13)}" y1="${MY(y0 + d)}" x2="${MX(d % 100 ? 8 : 13)}" y2="${MY(y0 + d)}" stroke="#fff" stroke-width="2"/>` + (d % 100 ? "" : `<text x="${MX(17)}" y="${MY(y0 + d) + 4}" font-size="11" font-weight="700" fill="#fff" stroke="#1e1e1e" stroke-width="2.5" paint-order="stroke">${d / 10}</text>`));
+    over = `<g data-k="ruler"><line x1="${MX(0)}" y1="${MY(y0)}" x2="${MX(0)}" y2="${MY(345)}" stroke="#fff" stroke-width="2"/>${m.join("")}<text x="${MX(24)}" y="${MY(318)}" font-size="11" font-weight="700" fill="#fff" stroke="#1e1e1e" stroke-width="2.5" paint-order="stroke">${((345 - y0) / 10).toFixed(1)} cm to the crossing</text></g>`;
+  } else if (n === 7) {
+    body = seg(0, 140, 0, 480) + `<rect data-k="paint" x="${MX(34)}" y="${MY(262)}" width="19" height="19" fill="#3cff3c"/><rect data-k="paint" x="${MX(-150)}" y="${MY(345)}" width="${300 * 0.75}" height="${25 * 0.75}" fill="#ff2828"/>`;
+    over = tgt(0, yN + 60);
   } else if (n === 5) {
     body = seg(0, 140, 0, 300) + seg(-9.5, 300, 260, 300) + `<polygon points="0,0 300,0 300,${MY(412)} 0,${MY(412)}" fill="#e6e8ea"/>`;
     over = ring(66 + 26, 300, "exit") + `<text data-k="wall" x="6" y="248" font-size="10" font-weight="700" fill="#c8c8c8">WALL 98mm: ignored (white)</text>` + tgt(0, yN + 60) + hud("FOLLOW");
@@ -699,24 +871,27 @@ function mapScene(n) {
 }
 const KEYS = [
   ["The map", [
-    ["line", 0, "Purple", "Black line found. Gaps in it: raise Black below × floor. Shadows or dirt purple: lower it.", `<rect width="52" height="38" fill="#cfcfca"/><rect x="20" width="12" height="38" fill="${C_.line}"/>`],
+    ["line", 0, "Purple", "Black line found. Gaps in it, or shadows and dirt purple: press Calibrate black, or move Black below × floor (up finds more).", `<rect width="52" height="38" fill="#cfcfca"/><rect x="20" width="12" height="38" fill="${C_.line}"/>`],
     ["dark", 0, "Dark grey area", "Floor the camera doesn't see: outside its view, or hidden by Hide floor nearer than.", `<rect width="52" height="38" fill="#1e1e1e"/><polygon points="10,38 42,38 52,0 0,0" fill="#cfcfca"/>`],
     ["box", 0, "Grey rectangle", "The box: where it looks for where the line goes next. Its bottom edge is the nearest floor the camera sees.", `<rect width="52" height="38" fill="#cfcfca"/><rect x="8" y="5" width="36" height="28" fill="none" stroke="${C_.box}" stroke-width="2"/>`],
     ["entry", 0, "Thin line across the bottom of the box", "Top of the entry strip: the line under the robot must start below it (entry_mm, 50 mm).", `<rect width="52" height="38" fill="#cfcfca"/><rect x="8" y="5" width="36" height="28" fill="none" stroke="${C_.box}" stroke-width="1.5"/><line x1="8" y1="26" x2="44" y2="26" stroke="#464646" stroke-width="2"/>`],
     ["exit", 0, "Yellow ring", "An exit: where the line leaves the box (top, left or right). Two or three rings = a crossing or a branch.", `<rect width="52" height="38" fill="#cfcfca"/><circle cx="26" cy="19" r="8" fill="none" stroke="${C_.exit}" stroke-width="3"/>`],
     ["exitdot", 0, "Small yellow dot", "The point it would steer at to take that exit (Look ahead mm along the line).", `<rect width="52" height="38" fill="#cfcfca"/><circle cx="26" cy="19" r="4.5" fill="${C_.exit}"/>`],
-    ["target", 0, "Pink line and dot", "The steering target it is using now. Normally the exit closest to straight on.", `<rect width="52" height="38" fill="#cfcfca"/><line x1="26" y1="38" x2="32" y2="12" stroke="${C_.pink}" stroke-width="2.5"/><circle cx="32" cy="12" r="5" fill="${C_.pink}"/>`],
+    ["target", 0, "Pink line and dot", "The steering target it is using now. With Line map on: 12 cm ahead on the straight piece it is on. With it off and Remember line on: a point of the remembered line 17 cm away.", `<rect width="52" height="38" fill="#cfcfca"/><line x1="26" y1="38" x2="32" y2="12" stroke="${C_.pink}" stroke-width="2.5"/><circle cx="32" cy="12" r="5" fill="${C_.pink}"/>`],
     ["stem", 0, "Cyan line", "The straight piece it follows into a green crossing. The branches are ignored until it turns.", `<rect width="52" height="38" fill="#cfcfca"/><line x1="26" y1="36" x2="26" y2="4" stroke="${C_.cyan}" stroke-width="4"/>`],
     ["green", 0, "Bright green circle, L or R", "A green square before the crossing, left or right of the line: it counts for the turn.", `<rect width="52" height="38" fill="#cfcfca"/><rect x="11" y="12" width="14" height="14" fill="#3d9c4a"/><circle cx="18" cy="19" r="10" fill="none" stroke="${C_.gb}" stroke-width="2"/><text x="31" y="24" font-size="13" font-weight="700" fill="${C_.gb}">R</text>`],
     ["greendark", 0, "Dark green circle, L- or R-", "A green square beyond the crossing (it belongs to another direction) or cut off by the edge of the view: ignored.", `<rect width="52" height="38" fill="#cfcfca"/><rect x="11" y="12" width="14" height="14" fill="#3d9c4a"/><circle cx="18" cy="19" r="10" fill="none" stroke="${C_.gd}" stroke-width="2"/><text x="31" y="24" font-size="13" font-weight="700" fill="${C_.gd}">L-</text>`],
-    ["corner", 1, "Orange circle, R90 or L90", "A sharp corner ahead (no green square). With Corners on it drives straight up to it and turns there with the gyro; a zigzag's next corner too when it comes too soon to see. Sharp bends less than 13 cm apart that keep going the same way are a wiggly line: steered through, no corner turns. Grey = the line also goes on straight, or branches (a crossing or T: straight on, or the green squares decide). A ? = it can't see far enough past it yet, so it keeps going straight along the line until it can.", `<rect width="52" height="38" fill="#cfcfca"/><path d="M22 38 V16 H52" fill="none" stroke="${C_.line}" stroke-width="8"/><circle cx="22" cy="16" r="7" fill="none" stroke="${C_.corner}" stroke-width="2.5"/><text x="30" y="10" font-size="8" fill="${C_.corner}">R90</text>`],
+    ["corner", 1, "Orange circle, R90 or L90", "A bend sharper than Corner above °, no green square. With Line map on it drives up to every bend from 24° on, also those without a ring, and turns there as much as the line does. With Line map off it does that only at corners and at clear 45° bends, and steers through zigzags. Grey = the line also goes on straight, or branches (a crossing or T: straight on, or the green squares decide). A ? = it can't see far enough past it yet, so it keeps going straight along the line until it can.", `<rect width="52" height="38" fill="#cfcfca"/><path d="M22 38 V16 H52" fill="none" stroke="${C_.line}" stroke-width="8"/><circle cx="22" cy="16" r="7" fill="none" stroke="${C_.corner}" stroke-width="2.5"/><text x="30" y="10" font-size="8" fill="${C_.corner}">R90</text>`],
     ["end", 1, "Red X", "The line ends inside the box, with no exit: a gap, the end of the line, or a sharp bend going out of view.", `<rect width="52" height="38" fill="#cfcfca"/><path d="M18 11 l16 16 M34 11 l-16 16" stroke="${C_.end}" stroke-width="3"/>`],
     ["gap", 1, "Light blue diamond", "More black farther on, in the same direction: the line probably goes on after a gap, so it drives straight across.", `<rect width="52" height="38" fill="#cfcfca"/><path d="M26 9 l10 10 l-10 10 l-10 -10 z" fill="none" stroke="${C_.gap}" stroke-width="2.5"/>`],
-    ["redbox", 2, "Red rectangle across the path", "The red strip: the goal. It stops on it and the run ends.", `<rect width="52" height="38" fill="#cfcfca"/><rect x="2" y="13" width="48" height="12" fill="#c8323c"/><rect x="6" y="12" width="40" height="14" fill="none" stroke="${C_.red}" stroke-width="2"/>`],
+    ["redbox", 2, "Red rectangle across the path", "The red strip across the line: the goal. It stops on it and the run ends. A red edge running along beside the line gets no rectangle.", `<rect width="52" height="38" fill="#cfcfca"/><rect x="2" y="13" width="48" height="12" fill="#c8323c"/><rect x="6" y="12" width="40" height="14" fill="none" stroke="${C_.red}" stroke-width="2"/>`],
     ["silverbox", 3, "White rectangle across the path", "The silver strip: the evacuation zone entrance. What happens there depends on Evac zone.", `<rect width="52" height="38" fill="#cfcfca"/><rect x="2" y="13" width="48" height="12" fill="#b4b4ae"/><rect x="6" y="12" width="40" height="14" fill="none" stroke="#fafafa" stroke-width="2"/>`],
     ["obst", 4, "Red text OBSTACLE … mm", "An obstacle on the line, this far from the robot's front: it will go round it.", `<rect width="52" height="38" fill="#1e1e1e"/><text x="4" y="24" font-size="9" font-weight="700" fill="${C_.red}">OBSTACLE</text>`],
     ["wall", 5, "Grey text WALL … or NOT ON LINE …: ignored", "Something tall ahead that it won't go round: wider than a tile, white, or the line doesn't lead to it. The reason is in brackets.", `<rect width="52" height="38" fill="#1e1e1e"/><text x="4" y="24" font-size="10" font-weight="700" fill="#c8c8c8">WALL</text>`],
     ["hud", 0, "Dark bar at the top", "What the run is doing: its state (FOLLOW, INTERSECTION, GAP…) and message.", `<rect width="52" height="38" fill="#cfcfca"/><rect width="52" height="12" fill="#141414"/><text x="3" y="9" font-size="8" fill="#fff">FOLLOW</text>`]]],
+  ["Preview and Calibrate", [
+    ["ruler", 6, "White line with marks", "Preview only: the length of the black line in view, a mark every 5 cm, a number every 10. Compare it with a real ruler: if it is wrong, the camera position is wrong.", `<rect width="52" height="38" fill="#cfcfca"/><rect x="20" width="12" height="38" fill="${C_.line}"/><path d="M26 4 V34 M20 34 h12 M22 24 h8 M20 14 h12 M22 4 h8" stroke="#fff" stroke-width="2"/>`],
+    ["paint", 7, "Bright green or red areas", "Calibrate page only: everything the robot takes for green or red right now. Floor or a shoe painted green: calibrate again.", `<rect width="52" height="38" fill="#cfcfca"/><rect x="8" y="10" width="16" height="16" fill="#3cff3c"/><rect x="30" y="4" width="8" height="30" fill="#ff2828"/>`]]],
   ["On the camera picture", [
     ["cam1", -1, "Grey outline", "The box, seen through the camera.", `<rect width="52" height="38" fill="#9a9a94"/><polygon points="6,33 46,33 38,6 14,6" fill="none" stroke="#787878" stroke-width="2"/>`],
     ["cam2", -1, "Yellow rings, green circles, cyan, pink dot", "Same meaning as on the map: exits, green squares (bright = counts, dark = ignored), the straight piece into a green crossing, the steering target.", `<rect width="52" height="38" fill="#9a9a94"/><circle cx="12" cy="19" r="6" fill="none" stroke="${C_.exit}" stroke-width="2.5"/><circle cx="30" cy="19" r="7" fill="none" stroke="${C_.gb}" stroke-width="2"/><circle cx="44" cy="19" r="4" fill="${C_.pink}"/>`],
@@ -750,9 +925,10 @@ $("#keys").addEventListener("click", e => {
 $("#scn").addEventListener("click", e => {const b = e.target.closest("[data-scn]"); if (b) {scnNow = +b.dataset.scn; drawMapv()}});
 
 // ---------- steering playground
-const DEF = {speed: 40, kp: 1.3, kd: 0.06, pivot: 55, ppct: 35, corners: true, corner_deg: 55};
+const DEF = {speed: 40, kp: 1.3, kd: 0.06, pivot: 55, ppct: 35, corners: true, corner_deg: 55, map: true, mem: true};
 const P = Object.assign({}, DEF, store.get("htf_drv") || {});
 const cv = $("#simc"), cx = cv.getContext("2d");
+const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 function build(cmds) {
   let x = 0, y = -150, a = 0;
   const pts = [[x, y]], bends = [];
@@ -764,33 +940,97 @@ function build(cmds) {
   const s = [0];
   for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   for (const b of bends) {b.s = s[b.i]; b.x = pts[b.i][0]; b.y = pts[b.i][1]}
-  return {pts, s, bends};
+  // the line map: only the points where the line bends (Douglas-Peucker, 5 mm), like line.py _way_simple
+  const keep = [0, pts.length - 1], todo = [[0, pts.length - 1]];
+  while (todo.length) {
+    const [p, q] = todo.pop(), dx = pts[q][0] - pts[p][0], dy = pts[q][1] - pts[p][1], L = Math.hypot(dx, dy) || 1;
+    let far = 5, at = -1;
+    for (let i = p + 1; i < q; i++) {const d = Math.abs((pts[i][0] - pts[p][0]) * dy - (pts[i][1] - pts[p][1]) * dx) / L; if (d > far) {far = d; at = i}}
+    if (at > 0) {keep.push(at); todo.push([p, at], [at, q])}
+  }
+  const way = keep.sort((p, q) => p - q).map(i => ({i, s: s[i], x: pts[i][0], y: pts[i][1]}));
+  way.forEach((w, k) => {if (k + 1 < way.length) w.head = Math.atan2(way[k + 1].x - w.x, way[k + 1].y - w.y)});
+  way.forEach((w, k) => {w.turn = k && k + 1 < way.length ? wrapA(w.head - way[k - 1].head) : 0});
+  return {pts, s, bends, way};
 }
 const COURSES = {
+  octagon: [["S", 400], ["T", 45], ["S", 150], ["T", 45], ["S", 140], ["T", 90], ["S", 450]],
+  half: [["S", 400], ["T", 90], ["S", 150], ["T", -90], ["S", 150], ["T", -90], ["S", 150], ["T", 90], ["S", 400]],
   curves: [["S", 450], ["A", 150, 90], ["S", 150], ["A", 150, -90], ["A", 150, -90], ["S", 300], ["A", 150, 90], ["S", 300]],
   corners: [["S", 450], ["T", 90], ["S", 450], ["T", -90], ["S", 300], ["T", -90], ["S", 450], ["T", 90], ["S", 300]],
   zigzag: [["S", 400], ["T", 45], ["S", 210], ["T", -90], ["S", 210], ["T", 90], ["S", 210], ["T", -90], ["S", 210], ["T", 45], ["S", 350]],
   wiggle: [["S", 400], ["T", 45], ["S", 100], ["T", -90], ["S", 100], ["T", 90], ["S", 100], ["T", -90], ["S", 100], ["T", 90], ["S", 100], ["T", -45], ["S", 350]]};
-let course = "curves", C = build(COURSES.curves), R, run = true, simV;
+let course = "octagon", C = build(COURSES.octagon), R, run = true, simV;
 function simCam() {simV = view(S)}
 function reset() {
   R = {x: 0, y: 0, a: 0, t: 0, act: [0, 0], cmd: [0, 0], hist: [], prog: 0, prevA: null, nextCtl: 0, trail: [], max: 0, state: "driving", tgt: null, lostAt: null,
-       sNear: 0, plan: null, corners: 0};
+       sNear: 0, plan: null, corners: 0, near: 0, seen: 30, wk: 0, spin: 0, turnTo: null, look: null, noMap: false};
 }
-// sharp corners, like line.py: a bend sharper than Corner above ° in view and close: drive straight up to it
+// what the robot has seen of the line so far (index of the last point; a piece that lies hidden right in front of it is bridged)
+function hitView(x, y) {
+  let c = false; const p = simV.pts;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > y !== p[j][1] > y && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c;
+  return c && Math.abs(x) <= 200 && y >= simV.yNear && y <= simV.yFar;
+}
+function seeLine(pose) {
+  for (let i = R.seen; i < C.pts.length && C.s[i] - C.s[R.seen] < simV.yNear + 44; i++) {
+    const q = toRobot(C.pts[i][0], C.pts[i][1], pose);
+    if (hitView(q[0], q[1])) R.seen = i;
+  }
+}
+// driving along the line map, like line.py _track and _map_turn: along the piece it is on up to its end, turn there from 24° on
+function mapStep() {
+  const W = C.way, a = W[R.wk], b = W[R.wk + 1], end = R.wk + 2 >= W.length, v = (R.act[0] + R.act[1]) / 2 / 100 * GEO.mmps;
+  const sn = Math.sin(a.head), cs = Math.cos(a.head), left = (b.x - R.x) * sn + (b.y - R.y) * cs;
+  const known = !end && C.s[R.seen] >= Math.min(b.s + 30, C.s[C.s.length - 1]), sharp = known && Math.abs(b.turn) >= 24 * D;
+  if (!end && left - (known && !sharp ? 25 : 0) - v * 0.08 <= 0) {
+    if (!known) {R.look = {k: 0, a: R.a, x: R.x, y: R.y, t: R.t}; R.cmd = [0, 0]; return}
+    R.wk++;
+    if (sharp) {R.turnTo = b.head; R.corners++; R.cmd = [0, 0]; R.spin = 0; return}
+    return mapStep();
+  }
+  const along = (R.x - a.x) * sn + (R.y - a.y) * cs + 120, q = toRobot(a.x + along * sn, a.y + along * cs, R);
+  const al = Math.atan2(q[0], Math.max(1, q[1])) / D, da = R.prevA == null ? 0 : (al - R.prevA) * 15;
+  R.prevA = al; R.tgt = {p: q};
+  if (Math.abs(al) > (R.spin * al > 0 ? 6 : 24)) {R.spin = Math.sign(al); const p = shaped(P.ppct) * R.spin; R.cmd = [p, -p]; return}
+  R.spin = 0;
+  const base = shaped(known && left < 150 ? Math.min(P.speed, 35) : P.speed) * Math.max(0.35, 1 - 0.6 * Math.abs(al) / P.pivot), u = P.kp * al + P.kd * da;
+  R.cmd = [realOut(base + u), realOut(base - u)];
+}
+// nothing in view behind the bend: 55 mm back, then a look to the right and to the left
+const LOOKS = [["back", 55], ["wait", 0.4], ["turn", 35], ["wait", 0.4], ["turn", 58], ["wait", 0.4], ["turn", -40], ["wait", 0.4], ["turn", -62], ["wait", 0.4], ["turn", 0]];
+function lookStep() {
+  const L = R.look, st = LOOKS[L.k], b = C.way[R.wk + 1], still = Math.abs(R.act[0]) + Math.abs(R.act[1]) < 1;
+  R.tgt = null;
+  if (C.s[R.seen] >= b.s + 30) {R.look = null; R.prevA = null; return}
+  if (!st) {R.look = null; R.noMap = true; return}
+  if (st[0] === "back" && Math.hypot(R.x - L.x, R.y - L.y) < st[1]) {const g = shaped(25); R.cmd = [-g, -g]; return}
+  R.cmd = [0, 0];
+  if (st[0] === "turn" && R.turnTo == null && !L.on) {R.turnTo = L.a + st[1] * D; L.on = true; return}
+  if (st[0] === "wait" ? still && R.t - L.t > st[1] : still && R.turnTo == null) {L.k++; L.t = R.t; L.on = false}
+}
+// the point of the remembered line 170 mm from the turning centre (Remember line), only as far as it has seen the line
+function memAim() {
+  if (!P.mem || simV.yNear + S.look <= 190) return null;
+  let i = R.near;
+  while (i < R.seen && Math.hypot(C.pts[i][0] - R.x, C.pts[i][1] - R.y) < 170) i++;
+  if (C.s[i] - C.s[R.near] < 60) return null;
+  return toRobot(C.pts[i][0], C.pts[i][1], R);
+}
+// (Line map off) sharp corners, like line.py: a bend sharper than Corner above ° in view and close: drive straight up to it
 // and turn there on the spot (gyro). Several sharp bends less than 130 mm apart that keep going the same
 // way overall = a zigzag: steered through like a curve. The next corner of a zigzag that comes before the
 // camera can see again is driven blind.
-const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 function cornerPlan(pose) {
   if (!P.corners) return null;
   const ahead = C.bends.filter(b => b.s > R.sNear + 5);
   if (!ahead.length) return null;
   const b = ahead[0], [bx, by] = toRobot(b.x, b.y, pose);
   if (by < simV.yNear || by > Math.min(simV.yFar, 400) || Math.abs(bx) > 200) return null;     // not in view
-  if (Math.abs(b.deg) < P.corner_deg || by - simV.yNear > S.look + 30) return null;
+  const seenTo = q => C.s[R.seen] >= q.s + 30, gentle = Math.abs(b.deg) < P.corner_deg, next = ahead[1] ? ahead[1].s - b.s : 999;
+  if (Math.abs(b.deg) < 36 || by - simV.yNear > S.look + 30 || !seenTo(b)) return null;
   const inAng = wrapA(b.aIn - pose.a) / D;
-  if (Math.abs(inAng) > 35) return null;                                                  // not lined up with it
+  if (Math.abs(inAng) > (gentle ? 12 : 35) || gentle && next < 60) return null;                                                  // not lined up with it
   const clus = [b];
   for (let k = 1; k < ahead.length && ahead[k].s - ahead[k - 1].s < 130 && Math.abs(ahead[k].deg) >= 30; k++) clus.push(ahead[k]);
   if (clus.length > 1) {
@@ -798,8 +1038,10 @@ function cornerPlan(pose) {
     if (Math.abs(net) <= 60 || clus.slice(1).some((c, k) => c.s - clus[k].s < 60)) return null;   // zigzag: steer through
   }
   const legs = [{dist: bx * Math.sin(inAng * D) + by * Math.cos(inAng * D), head: b.aOut, b}];
-  for (let k = 1; k < clus.length && clus[k].s - clus[k - 1].s < simV.yNear + 40 && Math.abs(clus[k].deg) >= P.corner_deg; k++)
+  for (let k = 1; k < clus.length && clus[k].s - clus[k - 1].s < simV.yNear + 40 && Math.abs(clus[k].deg) >= P.corner_deg && seenTo(clus[k]); k++)
     legs.push({dist: clus[k].s - clus[k - 1].s, head: clus[k].aOut, b: clus[k]});
+  if (clus.length === 1) for (let k = 1; k < ahead.length && legs.length < 3 && ahead[k].s - ahead[k - 1].s < simV.yNear + 40 && Math.abs(ahead[k].deg) >= (gentle ? 30 : P.corner_deg) && seenTo(ahead[k]); k++)
+    legs.push({dist: ahead[k].s - ahead[k - 1].s, head: ahead[k].aOut, b: ahead[k]});      // the next bend comes before the camera can see it again
   return {legs, k: 0, ph: "to", head: b.aIn, x0: pose.x, y0: pose.y, dist: legs[0].dist};
 }
 function planStep() {
@@ -855,10 +1097,13 @@ function step(dt) {
   if (R.t >= R.nextCtl) {
     R.nextCtl = R.t + 1 / 15;
     const old = R.hist.find(h => h.t >= R.t - 0.07) || R;
-    if (!R.plan) {const pl = cornerPlan(old); if (pl) {R.plan = pl; R.corners++; R.tgt = null}}
-    const tg = R.plan ? null : target(old);
-    if (R.plan) planStep();
-    else if (!tg) {
+    seeLine(old);
+    const map = P.map && !R.noMap;
+    if (!map && !R.plan) {const pl = cornerPlan(old); if (pl) {R.plan = pl; R.corners++; R.tgt = null}}
+    const tg = map || R.plan ? null : target(old), mem = map || R.plan ? null : memAim();
+    if (map) {if (R.look) lookStep(); else if (R.turnTo != null) R.cmd = [0, 0]; else mapStep()}
+    else if (R.plan) planStep();
+    else if (!tg && !mem) {
       // like line.py: lost while turning hard = a sharp bend, keep spinning that way (up to 150°);
       // otherwise a gap: straight on for 320 mm; then search: sweep 90° each way, back up 100 mm, sweep again
       if (R.lostAt == null) {
@@ -886,31 +1131,36 @@ function step(dt) {
       R.tgt = null;
     } else {
       R.lostAt = null;
-      if (tg.i >= C.pts.length - 3) R.endSeen = true;
-      R.prog = Math.max(R.prog, tg.i - 40);
-      const al = Math.atan2(tg.p[0], Math.max(1, tg.p[1])) / D;
+      if (tg && tg.i >= C.pts.length - 3) R.endSeen = true;
+      if (tg) R.prog = Math.max(R.prog, tg.i - 40);
+      const aim = mem || tg.p, al = Math.atan2(aim[0], Math.max(1, aim[1])) / D;
+      const lim = !mem ? P.pivot : !tg ? (R.spin * al > 0 ? 5 : 10) : R.spin * al > 0 ? 12 : Math.min(P.pivot, 24);
       const da = R.prevA == null ? 0 : (al - R.prevA) * 15;
       R.prevA = al;
-      if (Math.abs(al) > P.pivot) {const p = shaped(P.ppct); R.cmd = al > 0 ? [p, -p] : [-p, p]}
+      R.spin = 0;
+      if (Math.abs(al) > lim) {const p = shaped(P.ppct); R.cmd = al > 0 ? [p, -p] : [-p, p]; if (mem) R.spin = Math.sign(al)}
       else {
         const base = shaped(P.speed) * Math.max(0.35, 1 - 0.6 * Math.abs(al) / P.pivot), u = P.kp * al + P.kd * da;
         R.cmd = [realOut(base + u), realOut(base - u)];
       }
-      R.tgt = tg;
+      R.tgt = {p: aim};
     }
   }
   for (const k of [0, 1]) {const d = R.cmd[k] - R.act[k], m = 240 * dt; R.act[k] += Math.abs(d) <= m ? d : Math.sign(d) * m}
   const v = (R.act[0] + R.act[1]) / 2 / 100 * GEO.mmps, w = (R.act[0] - R.act[1]) / 100 * 2.2;
   R.a += w * dt; R.x += Math.sin(R.a) * v * dt; R.y += Math.cos(R.a) * v * dt;
-  if (R.plan && R.plan.ph === "turn" && Math.abs(R.act[0]) + Math.abs(R.act[1]) < 1) {
+  const goal = R.turnTo != null ? R.turnTo : R.plan && R.plan.ph === "turn" ? R.plan.legs[R.plan.k].head : null;
+  if (goal != null && Math.abs(R.act[0]) + Math.abs(R.act[1]) < 1) {
     // turning on the spot to the new line's heading: fast, slower for the last 30°
-    const e = wrapA(R.plan.legs[R.plan.k].head - R.a), rate = 200 * D * Math.min(1, 0.25 + Math.abs(e) / (30 * D));
+    const e = wrapA(goal - R.a), rate = 200 * D * Math.min(1, 0.25 + Math.abs(e) / (30 * D));
     R.a += Math.sign(e) * Math.min(Math.abs(e), rate * dt);
+    if (R.turnTo != null && Math.abs(e) < 0.5 * D) {R.turnTo = null; R.prevA = null}
   }
   R.hist.push({t: R.t, x: R.x, y: R.y, a: R.a}); if (R.hist.length > 40) R.hist.shift();
   let best = 1e9, bi = R.prog;
   for (let i = Math.max(0, R.prog - 100); i < Math.min(C.pts.length, R.prog + 200); i++) {const d = Math.hypot(C.pts[i][0] - R.x, C.pts[i][1] - R.y); if (d < best) {best = d; bi = i}}
-  R.sNear = C.s[bi];
+  R.sNear = C.s[bi]; R.near = bi;
+  if (P.map && !R.noMap) R.prog = Math.max(R.prog, bi - 40);
   if (R.t > 0.4) R.max = Math.max(R.max, best);
   const lt = R.trail[R.trail.length - 1];
   if (!lt || Math.hypot(lt[0] - R.x, lt[1] - R.y) > 6) R.trail.push([R.x, R.y, best]);
@@ -929,6 +1179,11 @@ function drawSim() {
   for (let gy = Math.floor((y0 - m) / 300) * 300; gy < y1 + m; gy += 300) {const b = P2(0, gy)[1]; cx.beginPath(); cx.moveTo(0, b); cx.lineTo(W, b); cx.stroke()}
   cx.strokeStyle = "#121417"; cx.lineWidth = 19 * sc; cx.lineJoin = "round"; cx.lineCap = "round";
   cx.beginPath(); C.pts.forEach((p, i) => {const q = P2(p[0], p[1]); i ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1])}); cx.stroke();
+  if (P.map && !R.noMap) {                                    // what it knows of the line
+    cx.strokeStyle = "#a45cc0"; cx.lineWidth = 7 * sc; cx.beginPath();
+    for (let i = R.near; i <= R.seen; i++) {const q = P2(C.pts[i][0], C.pts[i][1]); i > R.near ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1])}
+    cx.stroke();
+  }
   cx.lineWidth = 3;
   for (let i = 1; i < R.trail.length; i += 1) {
     const a = R.trail[i - 1], b = R.trail[i];
@@ -951,9 +1206,14 @@ function drawSim() {
   if (R.plan) for (const lg of R.plan.legs.slice(R.plan.k)) {
     const q = P2(lg.b.x, lg.b.y); cx.strokeStyle = C_.corner; cx.lineWidth = 3; cx.beginPath(); cx.arc(q[0], q[1], 11, 0, 7); cx.stroke();
   }
+  if (P.map && !R.noMap) C.way.forEach((w, k) => {
+    if (k <= R.wk || Math.abs(w.turn) < 24 * D || C.s[R.seen] < w.s + 30) return;
+    const q = P2(w.x, w.y); cx.strokeStyle = C_.corner; cx.lineWidth = 3; cx.beginPath(); cx.arc(q[0], q[1], 11, 0, 7); cx.stroke();
+  });
   $("#sT").textContent = R.t.toFixed(1) + " s";
   $("#sMax").textContent = Math.round(R.max) + " mm";
-  $("#sState").textContent = R.state === "driving" && R.plan ? (R.plan.ph === "turn" ? "corner: turning" : "corner: driving up to it")
+  $("#sState").textContent = R.state === "driving" && R.look ? "looking for the next piece" : R.state === "driving" && R.turnTo != null ? "bend: turning"
+    : R.state === "driving" && R.plan ? (R.plan.ph === "turn" ? "corner: turning" : "corner: driving up to it")
     : R.state === "driving" && R.lostAt ? R.lostAt.ph : R.state;
 }
 let last = null, acc = 0;
@@ -968,29 +1228,25 @@ const drvCtls = [
   ["dSpeed", "Speed %", 10, 100, 1, "speed", "Speed on the line (command %).", ""],
   ["dKp", "Steering", 0.3, 4, 0.1, "kp", "Track difference per degree the target is off. Up: reacts sooner in curves. Too high: wobbles.", ""],
   ["dKd", "Steering damping", 0, 0.4, 0.01, "kd", "Brakes the steering when the angle changes fast. Calms a wobble; too high is jerky.", ""],
-  ["dPiv", "Spin above °", 20, 90, 1, "pivot", "Target further round than this: spin on the spot.", "°"],
+  ["dPiv", "Spin above °", 20, 90, 1, "pivot", "Target further round than this: spin on the spot. Along the line map or the remembered line it already does that from 24°.", "°"],
   ["dPpct", "Spin power %", 10, 100, 1, "ppct", "Power for that spin.", ""]];
 const drvH = {};
-function drvChange() {store.set("htf_drv", P); vals(); restart()}
+function drvChange() {store.set("htf_drv", P); idle(); vals(); restart(); drawPower()}
+// with Line map on these hardly matter: shown paler
+function idle() {["dMem", "dCorners", "dCorner", "dLook"].forEach(i => {const e = document.getElementById(i); if (e) e.closest(".ctl").classList.toggle("idle", P.map)})}
 function vals() {
-  const map = {speed: "Speed %", kp: "Steering", kd: "Steering damping", pivot: "Spin above °", ppct: "Spin power %", corner_deg: "Corner above °"};
-  const ch = Object.keys(DEF).filter(k => P[k] !== DEF[k]).map(k => k === "corners" ? `Corners ${P.corners ? "on" : "off"}` : `${map[k]} ${P[k]}`);
+  const map = {speed: "Speed %", kp: "Steering", kd: "Steering damping", pivot: "Spin above °", ppct: "Spin power %", corner_deg: "Corner above °", corners: "Corners", map: "Line map", mem: "Remember line"};
+  const ch = Object.keys(DEF).filter(k => P[k] !== DEF[k]).map(k => `${map[k]} ${typeof P[k] === "boolean" ? P[k] ? "on" : "off" : P[k]}`);
   if (S.look !== 60) ch.push(`Look ahead mm ${S.look}`);
   if (ON_ROBOT) {$("#simVals").textContent = ""; return}
   $("#simVals").textContent = ch.length ? "To try these on the robot, set: " + ch.join(", ") + "." : "These are the defaults.";
 }
+drvH.map = toggle($("#drvCtl"), "dMap", "Line map", P, "map", "On: one way of driving for every bend, up to its point and turn there. Off: the way of driving before December 30, with the three switches and sliders at the bottom.", drvChange);
 drvCtls.forEach(c => drvH[c[5]] = slider($("#drvCtl"), c[0], c[1], c[2], c[3], c[4], P, c[5], c[6], drvChange, c[7]));
-drvH.corner_deg = slider($("#drvCtl"), "dCorner", "Corner above °", 35, 85, 1, P, "corner_deg", "Bends sharper than this are corners: it drives up to the corner and turns there (orange ring). Zigzags (sharp bends less than 13 cm apart that keep going the same way) are steered through.", drvChange, "°");
-{
-  const d = document.createElement("div"); d.className = "ctl";
-  d.innerHTML = `<div class="top"><label>Corners</label></div><div class="row"><button id="dCorners"></button></div><small>Off = steer at what the camera sees even at sharp corners (the old way): compare on 90° corners.</small>`;
-  $("#drvCtl").appendChild(d);
-  const show = () => {$("#dCorners").textContent = P.corners ? "On" : "Off"; $("#dCorners").classList.toggle("on", !!P.corners)};
-  $("#dCorners").addEventListener("click", () => {P.corners = !P.corners; show(); drvChange()});
-  drvH.corners = {set(v) {P.corners = v; show()}};
-  show();
-}
-drvH.look = slider($("#drvCtl"), "dLook", "Look ahead mm", 20, 160, 5, S, "look", "Longer: smoother but cuts corners. Shorter: tighter but wobblier. Same as in the section above.", () => {camH.look.set(S.look); camAll(); drvChange()}, " mm");
+drvH.mem = toggle($("#drvCtl"), "dMem", "Remember line", P, "mem", "Keeps the line through the last 15 cm the camera can't see and steers along it there. Leave it on: finding back to where it lost the line needs it too, also with Line map on.", drvChange);
+drvH.corners = toggle($("#drvCtl"), "dCorners", "Corners", P, "corners", "With Line map off: drives up to a sharp corner and turns there. Off = it steers at what the camera sees even there.", drvChange);
+drvH.corner_deg = slider($("#drvCtl"), "dCorner", "Corner above °", 35, 85, 1, P, "corner_deg", "With Line map off: bends sharper than this are corners. Clear 45° bends between two straight pieces are turned like corners too, zigzags with less than 13 cm between the bends are steered through.", drvChange, "°");
+drvH.look = slider($("#drvCtl"), "dLook", "Look ahead mm", 20, 160, 5, S, "look", "With Line map off. Longer: smoother but cuts corners. Shorter: tighter but wobblier. Same as in the section above.", () => {camH.look.set(S.look); camAll(); drvChange()}, " mm");
 $("#drvReset").addEventListener("click", () => {for (const k in DEF) drvH[k].set(DEF[k]); drvH.look.set(60); camAll(); drvChange()});
 function restart() {reset(); run = true; $("#simRun").textContent = "Pause"}
 $("#simRestart").addEventListener("click", restart);
@@ -1053,10 +1309,26 @@ blkH.ratio = slider($("#blkCtl"), "bRatio", "Black below × floor", 0.2, 0.9, 0.
 blkH.light = slider($("#blkCtl"), "bLight", "Light brightness", 10, 255, 5, B, "light", "The LED strip during the run. More light: brighter floor and fainter shadows, but more glare on the tape.", () => {makePatch(); drawBlack()}, "");
 blkH.maxv = slider($("#blkCtl"), "bMax", "Black max brightness", 30, 200, 1, B, "maxv", "Upper limit for black, whatever the floor. Up: finds a brightly lit line.", drawBlack, "");
 
+// Calibrate black, like linevision.calibrate_black: halfway between the tape and the floor
+$("#bCal").addEventListener("click", () => {
+  const ln = [], fl = [], lv = []; let top = 0;
+  for (let y = 0; y < IH; y++) {
+    const f = Array.from(img.subarray(y * IW, y * IW + IW)).sort((a, b) => a - b)[Math.floor(IW * 0.75)];
+    top = Math.max(top, f);
+    for (let x = 0; x < IW; x++) {const i = y * IW + x; if (isLine[i]) {ln.push(img[i] / f); lv.push(img[i])} else fl.push(img[i] / f)}
+  }
+  const pc = (a, p) => a.sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))];
+  const lo = pc(ln, 0.9) + 0.05, hi = pc(fl, 0.02) - 0.05, mid = (pc(ln, 0.5) + pc(fl, 0.5)) / 2;
+  const thr = +Math.min(0.9, Math.max(0.2, lo <= hi ? Math.min(Math.max(mid, lo), hi, mid + 0.1) : mid)).toFixed(2);
+  blkH.ratio.set(thr); blkH.maxv.set(Math.round(Math.min(200, Math.max(40, Math.max(thr * top, 1.25 * pc(lv, 0.98)) * 1.03))));
+  $("#bCalRes").textContent = `Black below × floor ${thr}, Black max brightness ${B.maxv}.` + (lo <= hi ? "" : " The robot would warn here: the shiny piece of tape and the shadow are almost equally dark, so look at the map before you trust it.");
+  drawBlack(); if (afterChange) afterChange();
+});
+
 // ---------- green swatches
 const Gs = {s: 60, v: 35, h0: 35, h1: 95};
 const SW = [["Green square", 60, 170, 140], ["Green in shadow", 62, 160, 40], ["Faded green", 58, 75, 170], ["Teal tape", 92, 140, 120],
-  ["White floor", 30, 12, 225], ["Black line", 100, 25, 30], ["Yellow sticker", 28, 160, 200], ["Red strip", 176, 200, 170]];
+  ["Dark printed green", 78, 250, 90], ["Floor under the LEDs", 98, 70, 215], ["Yellow sticker", 28, 160, 200], ["Red strip", 176, 200, 170]];
 function hsv2rgb(H, S2, V2) {
   const h = H * 2 / 60, s = S2 / 255, v = V2 / 255, c = v * s, x = c * (1 - Math.abs(h % 2 - 1)), m = v - c;
   const [r, g, b] = h < 1 ? [c, x, 0] : h < 2 ? [x, c, 0] : h < 3 ? [0, c, x] : h < 4 ? [0, x, c] : h < 5 ? [x, 0, c] : [c, 0, x];
@@ -1064,7 +1336,8 @@ function hsv2rgb(H, S2, V2) {
 }
 function drawGreen() {
   $("#swatch").innerHTML = SW.map(([n, h, s, v]) => {
-    const why = h < Gs.h0 || h > Gs.h1 ? `hue outside ${Gs.h0}–${Gs.h1}` : s < Gs.s ? "not saturated enough" : v < Gs.v ? "too dark" : "";
+    const strong = h >= 38 && h <= 88 && s >= Math.max(120, Gs.s), top = Math.min(Gs.h1, 88);      // linevision._is_green
+    const why = v < Gs.v ? "too dark" : strong ? "" : h > 88 ? "hue above 88 never counts" : h < Gs.h0 || h > top ? `hue outside ${Gs.h0}–${top}` : s < Gs.s ? "not saturated enough" : v < Gs.v ? "too dark" : "";
     return `<div><i style="background:${hsv2rgb(h, s, v)}"></i><b>${n}</b><span class="${why ? "no" : "ok"}">${why ? "not green: " + why : "counts as green"}</span><br><span class="no">H ${h} S ${s} V ${v}</span></div>`;
   }).join("");
 }
@@ -1076,7 +1349,7 @@ $("#gCal").addEventListener("click", () => {
   const [, h, sq, v] = SW[0], floorS = 0, lo = floorS + 8, hi = sq * 0.75;
   Gs.h0 = h - 8; Gs.h1 = h + 8;
   grnH.s.set(Math.round(lo + 0.3 * (hi - lo))); grnH.v.set(Math.round(v * 0.3));
-  $("#gCalRes").textContent = `Calibrated on the sample square: hue ${Gs.h0}–${Gs.h1}, saturation at least ${Gs.s}, brightness at least ${Gs.v}. Teal is no longer green; a square in deep shadow may be missed, so calibrate in the light you'll run in.`;
+  $("#gCalRes").textContent = `Calibrated on the sample square: hue ${Gs.h0}–${Gs.h1}, saturation at least ${Gs.s}, brightness at least ${Gs.v}. The dark printed square still counts, because it is a strong green. A square in deep shadow may be missed, so calibrate in the light you'll run in.`;
   drawGreen(); if (afterChange) afterChange();
 });
 $("#gReset").addEventListener("click", () => {Gs.h0 = 35; Gs.h1 = 95; grnH.s.set(60); grnH.v.set(35); $("#gCalRes").textContent = ""; drawGreen(); if (afterChange) afterChange()});
@@ -1084,10 +1357,10 @@ grnH.v = slider($("#grnCtl"), "gV", "Green min brightness", 10, 200, 1, Gs, "v",
 
 // ---------- crossing steps
 const STEPS = [
-  ["Sees a green square", "From the first frame with a square before the crossing, it follows only the straight piece it is on (cyan), aiming straight into the crossing. Branches are ignored.", 0],
+  ["Sees a green square", "From the first frame with a square before the crossing, it follows only the straight piece it is on (cyan), aiming straight into the crossing. Branches are ignored. Squares of the crossing it just turned at don't count, those of the next one do, even 25 cm further on.", 0],
   ["Decides", "When the crossing is about 35 mm into its view it picks left, right or turn round, and beeps: short and high for a turn, long and low for turning round. Turn round only when a square on each side is seen in the same pictures (2 or more); otherwise the nearest, latest pictures pick the side, so one square that looked like the other side from far away can't cause a 180°.", 1],
   ["Drives on blind", "The crossing is now too close to see, so it holds the heading the line had (gyro) at a slow speed.", 2],
-  ["Turns from the line", "With the crossing Turn after crossing mm past its centre, it turns 90° (or 180°) measured from the line. Then it looks where the new line is: to the side means it turned too late or too early, and with Learn turn point on it corrects Turn after crossing for next time.", 3]];
+  ["Turns from the line", "With the crossing Turn after crossing mm past its centre, it turns 90° (or 180°) measured from the line. Then it looks where the new line is: to the side means it turned too late or too early, and with Learn turn point on it corrects Turn after crossing for next time, 10 mm at most.", 3]];
 function stepSvg(k) {
   const g = (x, y) => `${x},${y}`;
   let s = `<svg viewBox="0 0 200 130" aria-hidden="true"><rect x="94" y="0" width="12" height="130" fill="#121417"/><rect x="0" y="34" width="200" height="12" fill="#121417"/><rect x="110" y="50" width="16" height="16" fill="#1e9a3b"/>`;
@@ -1102,66 +1375,92 @@ $("#steps").innerHTML = STEPS.map(([t, p, k]) => `<div>${stepSvg(k)}<b>${t}</b><
 
 // ---------- all settings
 const REF = [
- ["Camera position", "Every distance the robot uses comes from these. Calibrate on a straight line sets pitch, roll, height, yaw and the side offset.", [
-  ["pitch_deg", "Pitch (down) °", 55, 10, 89, 45, "How far the camera looks down (0 = ahead, 90 = straight down). Calibrate measures it from the floor.", "a straight line gets wider towards the top of the map", "it gets narrower"],
-  ["yaw_deg", "Yaw (right) °", 0, -20, 20, 9.3, "Camera turned to the right. Calibrate sets it: a straight line under a straight robot must run straight up the map.", "", ""],
-  ["roll_deg", "Roll °", 0, -15, 15, null, "Camera tilted sideways. Calibrate measures it from the floor.", "", ""],
-  ["cam_h_mm", "Lens height mm", 190, 80, 400, 180, "Lens above the floor; scales every distance. 19–20 mm tape should measure 20–24 mm.", "tape measures too narrow", "tape measures too wide"],
-  ["cam_x_mm", "Camera right of centre mm", 70, -150, 150, -62, "Lens to the right of the centre line (negative = left). Calibrate sets it.", "", ""],
-  ["cam_y_mm", "Camera ahead of turning centre mm", 30, -100, 250, 136, "Lens ahead of the turning centre (middle of the tracks' contact). Can't be calibrated: 136 from the CAD, set once on the robot (30 is the simulator's).", "turns and stops come late", "turns and stops come early"],
-  ["mask_y_mm", "Hide floor nearer than mm", 0, 0, 250, null, "Floor nearer than this is ignored.", "the robot's own front, arm or claws show at the bottom of the map", ""],
-  ["map_y1_mm", "Map reaches mm", 380, 200, 600, 486, "Farthest floor in the map. Farther = sees more, but blurrier and slower.", "", ""],
-  ["front_mm", "Robot front ahead of turning centre mm", 120, 50, 250, 150, "Front edge of the robot (CAD: about 150). Obstacle distances count from here.", "", ""]],
-  "map_x_mm 200 (half width of the map), map_y0_mm 40 (robot: 146, nearest floor in the map), mm_px 4 (mm per map pixel), box_x_mm 90 and box_y_mm 170 (box where the line's exits are looked for), entry_mm 50 (bottom strip where the line under the robot starts)"],
- ["Seeing", "Tune on the real field with Lights and Preview on.", [
-  ["black_ratio", "Black below × floor", 0.5, 0.2, 0.9, null, "Black = darker than this × the floor's brightness in that row.", "parts of the line go missing (worn tape, glare)", "shadows or dirt show up purple"],
+ ["Switches (Line, Seeing)", "On or off, saved at once.", [
+  ["line_map", "Line map", true, null, null, null, "One way of driving for every bend: it keeps the bends as points on the floor, drives up to each one and turns there as much as the line does (from 24° on the spot, less is steered). It doesn't have to decide any more whether a bend is a corner or a zigzag, which went wrong about 1 time in 15. Since December 30, not driven on the real robot yet. Off = the way of driving that passed the octagon that night.", "it cuts corners, bends or half squares", "it stops at every bend and that takes too long, or it goes wrong on the real robot"],
+  ["path_mem", "Remember line", true, null, null, null, "The camera sees nothing of the last 15 cm in front of the turning centre. This keeps the line there in memory. Finding back to the line after losing it needs it too.", "always", ""],
+  ["corners", "Corners", true, null, null, null, "Sharp corners without a green square: drives up to the corner and turns there with the gyro. Only counts with Line map off, or where the map has nothing.", "it cuts corners with Line map off", ""],
+  ["cross_learn", "Learn turn point", true, null, null, null, "After a 90° turn it looks where the new line is and corrects Turn after crossing, 10 mm at most each time.", "", "Turn after crossing keeps running away"],
+  ["obstacle", "Obstacles", true, null, null, null, "Looks for obstacles with the depth camera.", "", ""],
+  ["silver", "Silver", true, null, null, null, "Looks for the silver strip of the evacuation zone.", "", "there is no zone on the field and something grey gets a white rectangle"],
+  ["lights", "Lights", true, null, null, null, "LED strip white during the run: steady light for the camera. Calibrate the colours with it as you run.", "", ""],
+  ["dip_start", "Switch 1", true, null, null, null, "Switch 1 on the robot starts and stops the run, as the rules ask.", "", ""],
+  ["record", "Record runs", true, null, null, null, "Films every run by itself, camera and map. Watch it under Run logs and pictures.", "", ""],
+  ["beeps", "Beeps", true, null, null, null, "Green crossing: short and high = turn left or right, long and low = turn round. Red strip: low, then high.", "", ""]],
+  "own_way on (after losing the line it doesn't take the way it came along), enc_odo on (distance from the encoder), floor_odo on (distance checked in the camera pictures)"],
+ ["Colours (Calibrate page)", "Let the buttons set them. The sliders are under Set it by hand. Defaults resets them.", [
+  ["black_ratio", "Black below × floor", 0.5, 0.2, 0.9, null, "Black = darker than this × the floor's brightness in that row. Calibrate black puts it halfway between the tape and the floor.", "parts of the line go missing (worn tape, glare)", "shadows, dirt, print or tile seams show up violet"],
   ["black_max_v", "Black max brightness", 120, 30, 200, null, "Upper limit for black.", "a brightly lit line goes missing", "dark floor patches count as line"],
-  ["green_s", "Green min saturation", 60, 20, 200, null, "Minimum colour strength for a green square.", "things that aren't squares get a green circle", "real squares are missed"],
+  ["green_s", "Green min saturation", 60, 15, 220, null, "Minimum colour strength for a green square. A strong green (hue 38–88, from 120) always counts.", "things that aren't squares get a green circle", "real squares are missed"],
   ["green_v", "Green min brightness", 35, 10, 200, null, "Minimum brightness for a green square.", "", "squares in shadow are missed"],
   ["red_s", "Red min saturation", 90, 30, 220, null, "For the red goal strip.", "other things look red", "the strip is missed"],
+  ["red_v", "Red min brightness", 50, 10, 200, null, "For the red goal strip.", "dark brown things look red", "the strip is missed in shadow"],
+  ["silver_hi", "Silver below × floor", 0.88, 0.6, 0.98, null, "Silver = darker than this × the floor's brightness, but not black.", "the strip is missed", "the plain floor gets a white rectangle"],
+  ["silver_s", "Silver max saturation", 50, 20, 120, null, "More colour than this isn't silver.", "the strip mirrors something coloured and is missed", "coloured things get a white rectangle"]],
+  "green_h [35, 95] (hue range of green, never above 88 in use), red_h [-10, 8] (hue range of red, negative = below 180), red_min_w_mm 110 (a red strip at least this wide across the line is the goal)"],
+ ["Camera position (Calibrate page)", "Every distance the robot uses comes from these. Calibrate on a straight line sets pitch, roll, height, yaw and the side offset. Only tilt and height sets pitch, roll and height without a line.", [
+  ["pitch_deg", "Pitch (down) °", 55, 10, 89, null, "How far the camera looks down (0 = ahead, 90 = straight down). Calibrate measures it from the floor.", "a straight line gets wider towards the top of the map", "it gets narrower"],
+  ["yaw_deg", "Yaw (right) °", 0, -20, 20, null, "Camera turned to the right. Calibrate sets it: a straight line under a straight robot must run straight up the map.", "", ""],
+  ["roll_deg", "Roll °", 0, -15, 15, null, "Camera tilted sideways. Calibrate measures it from the floor.", "", ""],
+  ["cam_h_mm", "Lens height mm", 190, 80, 400, null, "Lens above the floor; scales every distance. 19–20 mm tape should measure 20–24 mm, and the line length in the picture must fit a real ruler.", "lengths measure too short", "lengths measure too long"],
+  ["cam_x_mm", "Camera right of centre mm", 70, -150, 150, null, "Lens to the right of the centre line (negative = left). Calibrate sets it.", "", ""],
+  ["cam_y_mm", "Camera ahead of turning centre mm", 30, -100, 250, null, "Lens ahead of the turning centre (middle of the tracks' contact). Calibrate can't measure it. 83 on your robot since December 29 (136 before; 30 is the simulator's).", "turns and stops come too early", "turns and stops come too late"],
+  ["cal_straight", "Refuse bent lines", true, null, null, null, "Calibrate on a straight line refuses a line that bends, has a gap or a crossing, or runs to the side. Off: it calibrates anyway and only warns.", "", "you know the line is good enough"],
+  ["mask_y_mm", "Hide floor nearer than mm", 0, 0, 250, null, "Floor nearer than this is ignored.", "the robot's own front, arm or claws show at the bottom of the map", ""],
+  ["map_y1_mm", "Map reaches mm", 380, 200, 600, null, "Farthest floor in the map. Farther = sees more, but blurrier and slower.", "", ""],
+  ["front_mm", "Robot front ahead of turning centre mm", 120, 50, 250, null, "Front edge of the robot. Obstacle distances and the way round them count from here.", "it touches the obstacle while turning", ""],
+  ["enc_mm", "Driven distance: mm per count", 0.0859, 0.04, 0.18, null, "How far the left track drives per encoder count. Set by Driven distance on the Calibrate page: Start here, drive 1 m, Save. The default is calculated, not measured.", "", ""]],
+  "map_x_mm 200 (half width of the map), map_y0_mm 40 (robot: 146, nearest floor in the map), mm_px 4 (mm per map pixel), box_x_mm 90 and box_y_mm 170 (box where the line's exits are looked for), entry_mm 50 (bottom strip where the line under the robot starts), enc_half_mm 105 (how far from the middle each track seems to run in a turn, measured again in every turn), enc_lag_s 0.04"],
+ ["Obstacles and light (Line, Seeing)", "Tune on the real field with Lights and Preview on.", [
   ["obst_h_mm", "Obstacle taller than mm", 90, 40, 200, null, "Taller than this in front = obstacle. Keep it above ramps and bumps.", "a ramp is taken for an obstacle", ""],
   ["obst_mm", "Obstacle closer than mm", 110, 40, 300, null, "Goes round an obstacle once it is this close to the robot's front.", "it hits the obstacle before dodging", "it dodges too early"],
   ["obst_wall_w_mm", "Wider than this = wall mm", 350, 200, 600, null, "A tall thing wider than this is a wall, never an obstacle (rules: an obstacle covers at most one 30 cm tile).", "a wide obstacle is taken for a wall", "a wall seen at an angle is taken for an obstacle"],
   ["obst_white_s", "White = wall below saturation", 50, 10, 120, null, "Only when it can't see the floor in front of the thing: whiter than this = wall, anything else = obstacle.", "light-coloured walls are taken for obstacles", "pale obstacles are taken for walls"],
-  ["light_bri", "Light brightness", 160, 10, 255, null, "LED strip brightness during the run.", "", ""]],
-  "obst_line_mm 70 (the line reaching to within this of a tall thing's foot means it's on the path: an obstacle), green_h [35, 95] (hue range of green), red_v 50, red_min_w_mm 110 (a red strip at least this wide across the path is the goal), obst_half_w_mm 100 (half width of the obstacle corridor), obst_min_px 10, light_rgb [255, 255, 255]"],
- ["Driving", "The robot aims at a target on the line; the further it is to the side, the more the tracks differ and the slower it goes (down to 35 % of the speed). Beyond Spin above it spins on the spot.", [
-  ["speed", "Speed %", 40, 10, 100, null, "Speed on the line (command %). Start low.", "everything works", ""],
+  ["light_bri", "Light brightness", 160, 10, 255, null, "LED strip brightness during the run. Calibrate the colours again after changing it.", "", ""]],
+  "obst_line_mm 70 (the line reaching to within this of a tall thing's foot means it's on the path: an obstacle), obst_half_w_mm 100 (half width of the obstacle corridor), obst_min_px 10, light_rgb [255, 255, 255]"],
+ ["Driving", "The robot aims at a target; the further it is to the side, the more the tracks differ and the slower it goes (down to 35 % of the speed). Too far to the side: it turns on the spot.", [
+  ["speed", "Speed %", 40, 10, 100, null, "Speed on the line (command %). Close to a bend, corner or green crossing it drives at most 35. Start low.", "everything works", ""],
   ["steer_kp", "Steering", 1.3, 0.3, 4, null, "Track difference (real %) per degree the target is off.", "it reacts late in curves", "it wobbles on straight lines"],
   ["steer_kd", "Steering damping", 0.06, 0, 0.4, null, "Brakes the steering when the angle changes fast.", "it wobbles", "it's jerky"],
-  ["pivot_deg", "Spin above °", 55, 20, 90, null, "Target further to the side than this: spin on the spot.", "", "it overshoots sharp corners"],
+  ["pivot_deg", "Spin above °", 55, 20, 90, null, "Target further to the side than this: spin on the spot. Along the line map or the remembered line it spins from 24° already. It also sets how much it slows down in bends.", "", "it overshoots sharp corners"],
   ["pivot_pct", "Spin power %", 35, 10, 100, null, "Power for that spin.", "the spin stalls", "it spins past the line"],
-  ["look_mm", "Look ahead mm", 60, 20, 160, null, "How far along the line the target is, from the nearest floor it sees.", "it wobbles", "it cuts the inside of curves"],
-  ["turn_pct", "90° turn power %", 60, 20, 100, null, "Max power for 90° and 180° turns (STM32 TURN, gyro closed loop).", "", "turns overshoot"],
+  ["look_mm", "Look ahead mm", 60, 20, 160, null, "How far along the line the target is, from the nearest floor it sees. With Line map on it aims 12 cm ahead on the straight piece instead, so this hardly counts.", "it wobbles (Line map off)", "it cuts the inside of curves (Line map off)"],
+  ["turn_pct", "90° turn power %", 60, 20, 100, null, "Max power for all turns with the gyro (STM32 TURN), also at the bends of the line map.", "", "turns overshoot"],
   ["turn_min_pct", "90° turn min %", 30, 5, 80, null, "Min power at the end of a turn.", "a turn stops before it finishes", ""],
-  ["move_min", "Least power that moves it %", 0, 0, 80, null, "Every moving track gets at least this (command %; 0 = only the firmware minimum). When it drives forward but stands still (the tilt stops shaking, the heading and the line in the picture don't change for 0.8 s) it raises this above what the tracks had, saves it and gives a short push. Lower it again after charging the battery.", "it stops on the line with small numbers on the tracks", "gentle steering feels jumpy"],
-  ["speed_mm_s", "Speed at 100 % mm/s", 300, 100, 1000, null, "Turns time into distance. Learned while running; set a close start value.", "", ""],
+  ["move_min", "Least power that moves it %", 0, 0, 80, null, "Every moving track gets at least this (command %; 0 = only the firmware minimum). Stuck on the flat it raises this by itself and saves it, up to 45. A higher value you set yourself is kept. Set it back to 0 after charging the battery.", "it stops on the line with small numbers on the tracks", "it drives straight on beside the line, or gentle steering feels jumpy"],
+  ["speed_mm_s", "Speed at 100 % mm/s", 300, 100, 1000, null, "Turns power into distance while no encoder counts. Learned while running.", "", ""],
   ["ramp_deg", "Ramp above °", 9, 3, 25, null, "Nose up or down more than this = on a ramp.", "", ""],
-  ["ramp_up_speed", "Ramp up speed %", 65, 10, 100, null, "Speed going up a ramp.", "it stalls on the ramp", ""],
+  ["ramp_up_speed", "Ramp up speed %", 65, 10, 100, null, "Speed going up a ramp. Stuck on a ramp it raises this by itself, up to 80.", "it stalls on the ramp", ""],
   ["ramp_down_speed", "Ramp down speed %", 22, 5, 100, null, "Speed going down.", "", "it runs away downhill"]],
-  "track_min 40 (= the firmware's TRACK_MIN_PCT), latency_s 0.07 (how old a picture is), coast_s 0.08 (rolling on after stop), telem_ms 50. Tilt from (pit / rol) and the sign button pick the gyro angle used for ramps."],
+  "map_turn_deg 24 (line map: turns on the spot from this angle), near_mm 170 (aims at the remembered line this far away), near_spin_deg 24 (spins there from this angle), move_min_top 45 (limit for raising Least power by itself), drag_pct 35 (power that only just overcomes the drag), track_min 40 (= the firmware's TRACK_MIN_PCT), latency_s 0.07 (how old a picture is), coast_s 0.08 (rolling on after stop), telem_ms 50. Tilt from (pit / rol) and the sign button pick the gyro angle used for ramps"],
  ["Crossings, gaps and a lost line", "At a green crossing it drives straight in and turns 90° from the line (see above). No square: straight on.", [
-  ["cross_offset_mm", "Turn after crossing mm", 10, -200, 100, null, "Turns when the crossing's centre is this far past the turning centre. With Learn turn point on, after every green turn it looks where the new line is and moves this at most 10 mm towards the right value (saved).", "after a turn the new line is on the side opposite the turn (turned too early)", "the new line is on the same side as the turn (too late)"],
-  ["corner_deg", "Corner above °", 55, 35, 85, null, "Bends sharper than this (no green square) are corners. The camera sees nothing of the last ~20 cm in front of the robot, so steering at what it sees cuts the corner and loses the line. Instead it remembers where the corner is, drives straight up to it and turns there with the gyro, like at a green square (Turn after crossing mm and Learn turn point work here too). A zigzag's next corner, too close to see after the first turn, is driven blind from the same picture. Gentler bends are steered round, and so are wiggly lines: sharp bends less than 13 cm apart that keep going the same way overall. Never used near green squares (30 cm) or where the line branches.", "it steers round sharp corners and loses the line", "it stops and turns at curves it could steer round"],
+  ["cross_offset_mm", "Turn after crossing mm", 10, -200, 100, null, "Turns when the point is this far past the turning centre: at green crossings, corners and every bend of the line map. With Learn turn point on it moves by at most 10 mm after a 90° turn, and never beyond 40 by itself. Start with 0 on your robot.", "after a turn the new line is on the side opposite the turn (turned too early)", "the new line is on the same side as the turn (too late)"],
+  ["corner_deg", "Corner above °", 55, 35, 85, null, "With Line map off: bends sharper than this (no green square) are corners. It remembers where the corner is, drives straight up to it and turns there with the gyro. Clear bends between two straight pieces are turned like corners from 36° on (the octagon). Zigzags with less than 13 cm between the bends are steered through. Never used near green squares (30 cm) or where the line branches. With Line map on it only decides which bends get an orange ring on the map.", "it stops and turns at curves it could steer round", "it steers round sharp corners and loses the line"],
   ["gap_speed", "Gap / blind speed %", 30, 10, 80, null, "Speed while the line is missing and while driving blind.", "", ""],
   ["gap_mm", "Gap: look up to mm", 320, 150, 500, null, "When the line ends it drives straight on (gyro heading) up to this far looking for it.", "", ""]],
-  "marker_frames 2 (a square must be seen in this many frames), green_ignore_mm 150 (squares ignored after a turn), lost_back_mm 100, search_deg 90. After a gap it sweeps left and right, backs up and sweeps again, then stops with \"line lost\": put it on the checkpoint and flip switch 1 off and on. The gyro's direction is saved in config.json (imu.yaw_sign) after the first turn."],
- ["Obstacles", "Taller than Obstacle taller than and closer than Obstacle closer than, in two frames. Then: obstacle or wall? Wider than Wider than this = wall: a wall. Otherwise, if the line leads to its foot it's an obstacle (rules: obstacles sit on the line); if the line doesn't, it's a wall or something beside the line (the line stays 10 cm from those) and is ignored. Too close to see the floor in front: white = wall, any other colour = obstacle. For an obstacle it turns away (Obstacle side: auto picks the side with more free floor), drives out, past, back to the line, and turns back along it.", [
-  ["obst_out_mm", "Obstacle: out mm", 200, 80, 400, null, "Sideways distance.", "it clips the obstacle while passing", ""],
-  ["obst_pass_mm", "Obstacle: past mm", 380, 150, 600, null, "Distance driven alongside.", "it comes back before the end of the obstacle", ""]],
-  "obst_back_mm 400 (how far it drives back towards the line before searching)"],
+  "bend_deg 36, marker_frames 2 (a square must be seen in this many pictures), green_ignore_mm 150 (squares of a crossing closer than this to the last turn are ignored), lost_back_mm 100, search_deg 90. When it stops with \"line lost\": put it on the checkpoint and flip switch 1 off and on. The gyro's direction is saved in config.json (imu.yaw_sign) after the first turn"],
+ ["Going round obstacles", "Taller than Obstacle taller than and closer than Obstacle closer than, in two pictures; small things only when they really come closer. Then: obstacle or wall? Wider than Wider than this = wall: a wall. Otherwise, if the line leads to its foot it's an obstacle (rules: obstacles sit on the line); if the line doesn't, it's a wall or something beside the line (the line stays 10 cm from those) and is ignored. Too close to see the floor in front: white = wall, any other colour = obstacle. For an obstacle it turns away (Obstacle side: auto picks the side with more free floor), drives out, past, back to the line, and turns back along it.", [
+  ["obst_out_mm", "Obstacle: out mm", 200, 80, 400, null, "Sideways distance, the least it drives. It drives further out when the obstacle needs it.", "it clips the obstacle while passing", ""],
+  ["obst_pass_mm", "Obstacle: past mm", 380, 150, 600, null, "Distance driven alongside, the least it drives. It works out the rest from the size of the obstacle and Robot front.", "it comes back before the end of the obstacle", ""]],
+  "half_mm 100 (half the robot's width), obst_back_mm 400 (how far it drives back towards the line before searching)"],
  ["Goal, silver strip and evacuation zone", "The red strip ends the run. The silver strip marks the evacuation zone; Evac zone picks try (collect victims, first version), stop, or ignore silver. Start in: line or directly in the zone.", [
   ["goal_wait_s", "Goal: wait s", 6, 5, 15, null, "How long it stays on the red strip before \"finished\".", "", ""]],
-  "goal_stop_mm 30 (stops when the red strip is this far ahead of the turning centre), evac_enter_mm 150, evac_time_s 150, release (shoulder_pick, claw_open, wait 600 ms, shoulder_carry). try needs the pickup spot and arm poses taught."]];
-function fmt(v) {return Number.isInteger(v) ? String(v) : String(+v.toFixed(2))}
-$("#ref").innerHTML = REF.map(([t, intro, items, file]) => `<div class="sec"><h3>${t}</h3><p style="margin-top:6px">${intro}</p>` +
-  items.map(([k, l, d, mn, mx, r, what, up, dn]) => {
-    const pos = v => ((v - mn) / (mx - mn) * 100).toFixed(1);
-    const ud = [up && `<b>Up</b> if ${up}.`, dn && `<b>Down</b> if ${dn}.`].filter(Boolean).join(" ");
-    return `<div class="it" id="s-${k.replace(/_/g, "-")}" data-q="${(k + " " + l + " " + what + " " + up + " " + dn).toLowerCase()}"><div class="n"><b>${l}</b><code>${k}</code></div>` +
-      `<div class="v"><strong>${fmt(d)}</strong> default${r != null ? `, robot <strong>${fmt(r)}</strong>` : ""}<br>${fmt(mn)} – ${fmt(mx)}<div class="rb"><i style="left:calc(${pos(d)}% - 2px)"></i>${r != null ? `<i class="r" style="left:calc(${pos(r)}% - 2px)"></i>` : ""}</div></div>` +
-      `<div class="d">${what}${ud ? `<div class="ud">${ud}</div>` : ""}</div></div>`;
-  }).join("") + `<p class="file" style="margin-top:12px"><b>File only:</b> ${file}.</p></div>`).join("");
+  "goal_stop_mm 30 (stops when the red strip is this far ahead of the turning centre), evac_enter_mm 150, evac_time_s 150, release (shoulder_pick, claw_open, wait 600 ms, shoulder_carry). try needs the pickup spot and arm poses taught, and is still the first version"]];
+let fmt = v => Number.isInteger(v) ? String(v) : String(+v.toFixed(2));
+fmt = (f => v => typeof v === "boolean" ? v ? "on" : "off" : Math.abs(v) < 0.2 && v ? String(+v.toFixed(4)) : f(v))(fmt);
+function drawRef(live) {
+  const src = live || SAVED;
+  $("#ref").innerHTML = REF.map(([t, intro, items, file]) => `<div class="sec"><h3>${t}</h3><p style="margin-top:6px">${intro}</p>` +
+    items.map(([k, l, d, mn, mx, , what, up, dn]) => {
+      const sw = typeof d === "boolean", r = typeof src[k] === typeof d && src[k] !== d ? src[k] : null;
+      const pos = v => Math.max(0, Math.min(100, (v - mn) / (mx - mn) * 100)).toFixed(1);
+      const ud = sw ? [up && `<b>On</b> ${up === "always" ? up : "if " + up}.`, dn && `<b>Off</b> if ${dn}.`].filter(Boolean).join(" ") : [up && `<b>Up</b> if ${up}.`, dn && `<b>Down</b> if ${dn}.`].filter(Boolean).join(" ");
+      return `<div class="it" id="s-${k.replace(/_/g, "-")}" data-q="${(k + " " + l + " " + what + " " + up + " " + dn).toLowerCase().replace(/"/g, "")}"><div class="n"><b>${l}</b><code>${k}</code></div>` +
+        `<div class="v"><strong>${fmt(d)}</strong> default${r != null ? `, robot <strong>${fmt(r)}</strong>` : ""}` + (sw ? "" : `<br>${fmt(mn)} – ${fmt(mx)}<div class="rb"><i style="left:calc(${pos(d)}% - 2px)"></i>${r != null ? `<i class="r" style="left:calc(${pos(r)}% - 2px)"></i>` : ""}</div>`) + `</div>` +
+        `<div class="d">${what}${ud ? `<div class="ud">${ud}</div>` : ""}</div></div>`;
+    }).join("") + `<p class="file" style="margin-top:12px"><b>File only:</b> ${file}.</p></div>`).join("");
+  if (live) $("#refSrc").textContent = "read from it now";
+}
+drawRef(null);
 function filter() {
   const q = $("#q").value.trim().toLowerCase();
   document.querySelectorAll(".it").forEach(e => e.hidden = q && !e.dataset.q.includes(q));
@@ -1172,38 +1471,198 @@ $("#qClear").addEventListener("click", () => {$("#q").value = ""; filter()});
 
 // ---------- symptoms
 const SYM = [
-  ["Wobbles left and right on a straight line", [["steer_kp", -1, "less steering"], ["steer_kd", 1, "more damping"], ["look_mm", 1, "aim further ahead"]]],
-  ["Leaves the line on the outside of curves", [["steer_kp", 1, "react sooner"], ["look_mm", -1, "aim closer"], ["speed", -1, "slower"]]],
-  ["Cuts the inside of curves", [["look_mm", -1, "aim closer"]]],
-  ["Overshoots sharp corners", [["pivot_deg", -1, "spin sooner"], ["speed", -1, "slower"]]],
-  ["Turns too early at green squares", [["cam_y_mm", 0, "must be 136 on the robot"], ["cross_offset_mm", 1, "turn later (Learn turn point does it by itself)"]]],
-  ["Turns too late at green squares", [["cross_offset_mm", -1, "turn sooner (Learn turn point does it by itself)"]]],
-  ["Misses sharp 90° corners (no green square)", [["corner_deg", -1, "more bends count as corners (Corners must be on)"], ["cross_offset_mm", 0, "turns too early or late at them: same setting as green turns"]]],
-  ["Grey circle at a plain corner (it takes it for a crossing)", [["black_ratio", -1, "stricter black: tile seams must not turn purple on the map"]]],
-  ["Stops and turns at the bends of a wiggly line", [["corner_deg", 1, "only sharper bends count as corners"]]],
+  ["Wobbles left and right on a straight line", [["steer_kp", -1, "less steering"], ["steer_kd", 1, "more damping"], ["look_mm", 1, "aim further ahead (only with Line map off)"]]],
+  ["Cuts corners, bends or half squares", [["line_map", "on", "it drives up to every bend and turns there"], ["cross_offset_mm", 1, "it turns too early at the bends"], ["look_mm", -1, "aim closer (only with Line map off)"]]],
+  ["Leaves the line on the outside of curves", [["steer_kp", 1, "react sooner"], ["speed", -1, "slower"], ["cross_offset_mm", -1, "it turns too late at the bends"]]],
+  ["Too slow in zigzags", [["line_map", "off", "then it steers through zigzags, but cuts them more"], ["speed", 1, "faster on the straight pieces"]]],
+  ["Drives straight on beside the line", [["move_min", -1, "0 with a charged battery: too much least power swallows the steering"], ["steer_kp", 1, "react more"]]],
+  ["Loses the line in the octagon or right behind it", [["line_map", "on", "one way of driving for every bend (try it, not proven yet)"], ["path_mem", "on", "it must remember the line in front of itself"], ["black_ratio", 0, "print or seams violet on the map? Calibrate black again"]]],
+  ["Follows another line, letters or print", [["black_ratio", -1, "grey print must not turn violet: Calibrate black"], ["path_mem", "on", "it needs the memory to know its own line"]]],
+  ["Drives back the way it came", [["path_mem", "on", "without it there is no memory of the way it came"], ["enc_mm", 0, "measure 1 m on the Calibrate page"]]],
+  ["Lengths or distances are wrong", [["cam_h_mm", 0, "lay a ruler on the line, then Calibrate on a straight line"], ["enc_mm", 0, "drive exactly 1 m and save"], ["cam_y_mm", 0, "must fit where the camera sits: 83 since December 29"]]],
+  ["Turns too early at green squares", [["cross_offset_mm", 1, "turn later (Learn turn point does it by itself, slowly)"], ["cam_y_mm", 0, "must fit where the camera sits: 83 since December 29"], ["enc_mm", 0, "measure 1 m on the Calibrate page"]]],
+  ["Turns too late at green squares", [["cross_offset_mm", -1, "turn sooner: set it to 0 and let it learn again"], ["enc_mm", 0, "measure 1 m on the Calibrate page"]]],
+  ["Overshoots sharp corners", [["turn_pct", -1, "less power in the turn"], ["pivot_deg", -1, "spin sooner (Line map off)"], ["speed", -1, "slower"]]],
+  ["Misses sharp 90° corners (no green square)", [["line_map", "on", "no decision about the kind of bend needed"], ["corner_deg", -1, "with Line map off: more bends count as corners"], ["corners", "on", "with Line map off"]]],
+  ["Grey circle at a plain corner (it takes it for a crossing)", [["black_ratio", -1, "tile seams must not turn violet on the map: Calibrate black"]]],
   ["90° turns go too far", [["turn_pct", -1, "less power"]]],
-  ["A turn stops before it finishes", [["turn_min_pct", 1, "more power at the end"]]],
-  ["Stops before the red strip, or dodges obstacles early", [["cam_y_mm", 0, "must be 136 on the robot"], ["cam_h_mm", 0, "Calibrate again"]]],
-  ["Pieces of line missing in the map", [["black_ratio", 1, "accept lighter black"], ["black_max_v", 1, "accept brighter black"]]],
-  ["Shadows or dirt show up as line", [["black_ratio", -1, "stricter black"]]],
+  ["A turn stops before it finishes", [["turn_min_pct", 1, "more power at the end, and charge the battery"]]],
+  ["Stops before the red strip, or dodges obstacles early", [["cam_y_mm", 0, "must fit where the camera sits: 83 since December 29"], ["cam_h_mm", 0, "Calibrate again"], ["front_mm", 0, "250 with the claws"]]],
+  ["Stops at something red that isn't the goal", [["red_s", 1, "stricter red, or press Calibrate red"], ["red_v", 1, "dark brown things drop out"]]],
+  ["Pieces of line missing in the map", [["black_ratio", 1, "accept lighter black (or press Calibrate black)"], ["black_max_v", 1, "accept brighter black"]]],
+  ["Shadows or dirt show up as line", [["black_ratio", -1, "stricter black (or press Calibrate black)"]]],
   ["Green squares missed", [["green_s", -1, "accept paler green (or press Calibrate green)"], ["green_v", -1, "accept darker green"]]],
   ["Something else gets a green circle", [["green_s", 1, "stricter green (or press Calibrate green)"]]],
+  ["Silver strip missed", [["silver_hi", 1, "accept brighter grey (or press Calibrate silver)"], ["silver_s", 1, "accept a strip that mirrors colours"]]],
   ["A ramp is taken for an obstacle", [["obst_h_mm", 1, "taller things only"]]],
   ["Tries to go round a wall", [["obst_wall_w_mm", -1, "narrower things count as walls"], ["obst_white_s", 1, "more colours count as white"]]],
   ["Drives into an obstacle (says WALL or NOT ON LINE)", [["obst_wall_w_mm", 1, "wide obstacles stay obstacles"], ["obst_white_s", -1, "only really white things are walls"]]],
-  ["Stalls going up a ramp", [["ramp_up_speed", 1, "more power uphill"]]],
-  ["Stops on the line and doesn't move", [["speed", 1, "faster"], ["move_min", 1, "more least power (it raises this by itself)"]]],
-  ["Clips the obstacle while going round", [["obst_out_mm", 1, "further out"], ["obst_pass_mm", 1, "further past"]]]];
+  ["Stalls going up a ramp", [["ramp_up_speed", 1, "more power uphill (it raises this by itself up to 80)"]]],
+  ["Stops on the line and doesn't move", [["move_min", 1, "more least power (it raises this by itself, up to 45). First charge the battery"], ["speed", 1, "faster"]]],
+  ["Clips the obstacle while going round", [["front_mm", 1, "it plans the way round from this: 250 with the claws"], ["obst_out_mm", 1, "further out"], ["obst_pass_mm", 1, "further past"]]]];
 const LBL = {}; REF.forEach(g => g[2].forEach(i => LBL[i[0]] = i[1]));
 $("#symList").innerHTML = SYM.map((s, i) => `<button data-sym="${i}">${s[0]}</button>`).join("");
 function showSym(i) {
   document.querySelectorAll("[data-sym]").forEach(b => b.classList.toggle("on", +b.dataset.sym === i));
   const [, ch] = SYM[i];
-  $("#fixOut").innerHTML = ch.map(([k, d, why]) => `<div class="c"><span class="arr${d < 0 ? " dn" : ""}">${d > 0 ? "↑ up" : d < 0 ? "↓ down" : "check"}</span><span><a href="#s-${k.replace(/_/g, "-")}"><b>${LBL[k]}</b></a>: ${why}</span></div>`).join("");
+  $("#fixOut").innerHTML = ch.map(([k, d, why]) => `<div class="c"><span class="arr${d < 0 || d === "off" ? " dn" : ""}">${typeof d === "string" ? d : d > 0 ? "↑ up" : d < 0 ? "↓ down" : "check"}</span><span><a href="#s-${k.replace(/_/g, "-")}"><b>${LBL[k]}</b></a>: ${why}</span></div>`).join("");
   $("#q").value = ""; filter();
   ch.forEach(([k]) => document.getElementById("s-" + k.replace(/_/g, "-")).classList.add("hit"));
 }
 $("#symList").addEventListener("click", e => {const b = e.target.closest("[data-sym]"); if (b) showSym(+b.dataset.sym)});
+
+// ---------- what's new
+const NEWS = [
+  ["Line map", "#steering", 0, "One way of driving for every bend: up to its point, then turn as much as the line does. Switch: Line, Seeing. Slower in zigzags."],
+  ["Remember line", "#steering", 1, "It keeps the line through the last 15 cm the camera can't see and steers along it there."],
+  ["Another part of the course is refused", "#lost", 1, "While it looks for a lost line, a piece that begins too far ahead isn't taken. Octagon with the 90° corner behind it: right 3 of 3 times on December 30."],
+  ["It knows the way it came", "#lost", 0, "After losing the line, or being turned round, it goes back to where it was and on in the right direction."],
+  ["Distance from the encoder", "#goal", 1, "The left track's encoder measures the way, with the gyro and the camera. How long one count is, is still only calculated."],
+  ["Calibrate page", "#calib", 0, "Buttons for black, green, red, silver, camera position and driven distance, each with Undo. The sliders moved there from Line."],
+  ["Line length in the picture", "#calib", 0, "A white ruler along the black line, to compare with a real one."],
+  ["Two greens on the mat", "#seeing", 1, "The dark printed squares count too. The bright floor under the LEDs never counts as green."],
+  ["Learn turn point in small steps", "#turns", 0, "10 mm at most per turn, so one bad turn can't spoil the next run."],
+  ["Least power raises itself, up to 45 %", "#power", 0, "And it no longer swallows the steering. Stuck on a ramp raises only Ramp up speed."],
+  ["Red must lie across the line", "#goal", 0, "The red edge of the mat is no goal any more."],
+  ["Way round obstacles", "#obstacles", 0, "It works out how far it has to drive. Small ghosts of the depth camera are ignored."],
+  ["Every run films itself", "#order", 1, "Watch it under Run logs and pictures, with the settings it ran with."]];
+$("#newList").innerHTML = NEWS.map(([t, a, ok, s]) => `<a href="${a}" data-st="${ok ? "rob" : "sim"}"><b>${t}</b><span class="tag${ok ? " rob" : ""}">${ok ? "Seen on the robot" : "Not proven yet"}</span><p>${s}</p></a>`).join("");
+$("#newFlt").addEventListener("click", e => {
+  const b = e.target.closest("[data-nf]"); if (!b) return;
+  document.querySelectorAll("[data-nf]").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("#newList a").forEach(a => a.hidden = !!b.dataset.nf && a.dataset.st !== b.dataset.nf);
+});
+
+// ---------- the Calibrate page
+$("#calCards").innerHTML = [["Black line", "Any piece of line, 6 cm or more: straight, curve or zigzag. Mostly floor around it.", "Black below × floor, Black max brightness"],
+  ["Green squares", "One or more squares in front of the robot.", "hue range, min saturation, min brightness"],
+  ["Red goal strip", "The strip and only the field around it. A carpet or a red mat edge in view can spoil it.", "hue range, min saturation, min brightness"],
+  ["Silver strip", "Straight in front of it, 5 to 15 cm away. Calibrate black first.", "Silver below × floor, max saturation"],
+  ["Camera position", "Robot centred on a straight line, pointing along it. Or Only tilt and height: just floor.", "pitch, roll, lens height, and from the line yaw and side offset"],
+  ["Driven distance", "1 m of free floor.", "mm per encoder count"]].map(([n, w, s]) => `<div><b>${n}</b><p>${w}</p><small>Sets: ${s}.</small></div>`).join("");
+const ST = {bent: 0, len: 250, ang: 3, cross: false, strict: true};
+function drawStraight() {
+  const svg = $("#strv"); svg.textContent = "";
+  el("rect", {x: 0, y: 0, width: 520, height: 300, fill: "#f6f6f2"}, svg);
+  const X = x => 260 + x, Y = y => 285 - y, a = ST.ang * D, pts = [];
+  for (let y = 0; y <= ST.len; y += 5) {const k = y / 250, bx = ST.bent * 4 * k * (1 - k) * 2; pts.push([bx * Math.cos(a) + y * Math.sin(a), y * Math.cos(a) - bx * Math.sin(a)])}
+  if (ST.cross) {const m = pts[Math.floor(pts.length * 0.6)]; el("line", {x1: X(m[0] - 150), y1: Y(m[1]), x2: X(m[0] + 150), y2: Y(m[1]), stroke: "#121417", "stroke-width": 19}, svg)}
+  el("polyline", {points: pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" "), fill: "none", stroke: "#121417", "stroke-width": 19}, svg);
+  el("line", {x1: X(pts[0][0]), y1: Y(pts[0][1]), x2: X(pts[pts.length - 1][0]), y2: Y(pts[pts.length - 1][1]), stroke: "#0a9fbf", "stroke-width": 2.5, "stroke-dasharray": "7 5"}, svg);
+  el("line", {x1: X(0), y1: 300, x2: X(0), y2: 20, stroke: "#8a9098", "stroke-width": 1.5, "stroke-dasharray": "3 5"}, svg);
+  el("text", {x: X(0) - 14, y: 16, "font-size": 14, fill: "#59616b", "text-anchor": "end"}, svg, "straight ahead");
+  const why = [];
+  if (ST.len < 150) why.push(`only ${ST.len} mm of it in one piece, 150 mm needed`);
+  if (ST.bent > 4) why.push(`it bends, up to ${ST.bent} mm beside a straight line`);
+  if (ST.cross) why.push("another line meets it");
+  if (ST.ang > 15) why.push("it runs more than 15° to the side: point the robot along it");
+  const res = $("#strRes");
+  res.className = "res " + (why.length ? "bad" : "ok"); res.textContent = !why.length ? "Good line: it calibrates." : ST.strict ? "Refused, nothing changes." : "It calibrates and only warns.";
+  if (why.length) res.append(Object.assign(document.createElement("small"), {textContent: "Why: " + why.join("; ") + "." + (ST.strict ? " Take a straight piece, or press Only tilt and height." : " The turn and side offset are probably wrong: Undo brings the old values back.")}));
+}
+toggle($("#strCtl"), "stStrict", "Refuse bent lines", ST, "strict", "The switch on the Calibrate page. Leave it on.", drawStraight);
+slider($("#strCtl"), "stBent", "Bend of the line mm", 0, 20, 1, ST, "bent", "Up to 4 mm beside a straight line is fine, over the nearest 25 cm.", drawStraight, " mm");
+slider($("#strCtl"), "stLen", "Length in one piece mm", 60, 250, 10, ST, "len", "A gap or a corner cuts it short.", drawStraight, " mm");
+slider($("#strCtl"), "stAng", "Robot points beside it °", 0, 25, 1, ST, "ang", "Turn the robot along the line first.", drawStraight, "°");
+toggle($("#strCtl"), "stCross", "Another line crosses it", ST, "cross", "Any crossing or branch counts.", drawStraight);
+const RL = {err: 10, real: 20};
+function drawRuler() {
+  const svg = $("#rulv"); svg.textContent = "";
+  el("rect", {x: 0, y: 0, width: 520, height: 150, fill: "#f6f6f2"}, svg);
+  const k = 14.5, X = c => 30 + c * k, show = RL.real * (1 + RL.err / 100);
+  el("rect", {x: X(0), y: 52, width: RL.real * k, height: 19, fill: "#121417"}, svg);
+  for (let c = 0; c <= show + 0.01; c += 5) {const x = X(c / (1 + RL.err / 100)); el("line", {x1: x, y1: c % 10 ? 48 : 42, x2: x, y2: c % 10 ? 75 : 81, stroke: "#d6249f", "stroke-width": 2.5}, svg); if (c % 10 === 0) el("text", {x, y: 36, "font-size": 14, "font-weight": 700, fill: "#d6249f", "text-anchor": "middle"}, svg, c)}
+  el("rect", {x: X(0), y: 92, width: 32 * k, height: 34, fill: "#f3d98b", stroke: "#b8942e"}, svg);
+  for (let c = 0; c <= 32; c++) {el("line", {x1: X(c), y1: 92, x2: X(c), y2: c % 5 ? 98 : 104, stroke: "#6b5313"}, svg); if (c % 10 === 0) el("text", {x: X(c) + (c ? 0 : 5), y: 120, "font-size": 13, fill: "#6b5313", "text-anchor": "middle"}, svg, c)}
+  const ok = Math.abs(show - RL.real) <= 0.6, res = $("#rulRes");
+  res.className = "res " + (ok ? "ok" : "bad"); res.textContent = `Real line ${RL.real} cm, the page shows ${show.toFixed(1)} cm.`;
+  res.append(Object.assign(document.createElement("small"), {textContent: ok ? "Good: in the simulator it was within 6 mm." : `The camera position is wrong, here the lens height by about ${RL.err > 0 ? "+" : ""}${RL.err} %. Calibrate the camera position again: green turns, bends and stops are off by the same share.`}));
+}
+slider($("#rulCtl"), "ruErr", "Lens height saved too high or too low", -20, 20, 1, RL, "err", "Not a setting: the mistake to look for. The pink marks are what the page would draw.", drawRuler, " %");
+slider($("#rulCtl"), "ruReal", "Real length of the line cm", 10, 30, 1, RL, "real", "Measured with your ruler.", drawRuler, " cm");
+const EN = {cnt: 11600, mm: 1000};
+function drawEnc() {
+  const k = EN.mm / EN.cnt, res = $("#encRes"), d = (0.0859 / k - 1) * 100;
+  const bad = k < 0.04 || k > 0.18;
+  res.className = "res " + (bad ? "bad" : "ok"); res.textContent = bad ? "Refused: that can't be right. Press Start here, drive, then save." : `One count is ${k.toFixed(4)} mm.`;
+  if (!bad) res.append(Object.assign(document.createElement("small"), {textContent: Math.abs(d) < 1 ? "The calculated 0.0859 fits." : `With 0.0859 it would think it drove ${Math.round(EN.cnt * 0.0859)} mm: ${Math.abs(d).toFixed(0)} % too ${d > 0 ? "far, so it turns too early" : "little, so it turns too late"}.`}));
+}
+slider($("#encCtl"), "enCnt", "Counts after the drive", 8000, 16000, 50, EN, "cnt", "Sample number: the page counts them for you. About 11 640 for 1 m if 0.0859 is right.", drawEnc, "");
+slider($("#encCtl"), "enMm", "It drove mm", 200, 5000, 10, EN, "mm", "Measured with a tape, 1000 is good. It takes 200 to 5000.", drawEnc, " mm");
+
+// ---------- Learn turn point (line.py _learn_turn_point)
+const LT = {v: 30, right: 0};
+function drawLearn() {
+  const list = [LT.v]; let v = LT.v, no = false;
+  for (let i = 0; i < 7; i++) {
+    const err = v - LT.right;                                  // + = turned too late
+    if (Math.abs(err) > 100) {no = true; break}
+    let st = -0.6 * err;
+    if (Math.abs(v) <= 40 || st * v > 0) st = Math.max(-10, Math.min(10, st));
+    v = Math.round(Math.max(Math.min(-40, v), Math.min(Math.max(40, v), v + st)) / 5) * 5;
+    list.push(v);
+  }
+  const pos = x => ((x + 120) / 240 * 100).toFixed(1);
+  $("#lrnBars").innerHTML = `<div style="margin-top:12px">` + list.map((x, i) => `<div style="display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:15px;padding:3px 0"><span>${i ? `after turn ${i}` : "now"}</span><div class="rb" style="height:10px;margin:0"><i class="r" style="left:calc(${pos(LT.right)}% - 2px);top:-3px;height:16px"></i><i style="left:calc(${pos(x)}% - 6px);top:-1px;width:12px;height:12px;border-radius:6px"></i></div><span style="text-align:right;font-variant-numeric:tabular-nums">${x} mm</span></div>`).join("") + `</div>`;
+  const res = $("#lrnRes"), end = list[list.length - 1], ok = Math.abs(end - LT.right) <= 10;
+  res.className = "res " + (ok ? "ok" : "bad");
+  res.textContent = no ? "More than 100 mm off: it doesn't trust that and changes nothing. Set it by hand." : Math.abs(LT.v - LT.right) <= 10 ? "Right already: within 10 mm." : ok ? `Within 10 mm after ${(n => n + (n > 1 ? " turns" : " turn"))(list.findIndex(x => Math.abs(x - LT.right) <= 10))}.` : `Still ${Math.abs(end - LT.right)} mm off after 7 turns: set it by hand.`;
+}
+const lrH = slider($("#lrnCtl"), "lrV", "Turn after crossing mm now", -120, 120, 5, LT, "v", "The saved value. The dot in the drawing.", drawLearn, " mm");
+slider($("#lrnCtl"), "lrR", "The right value mm", -60, 60, 5, LT, "right", "Green mark in the drawing.", drawLearn, " mm");
+
+// ---------- Least power (line.py _drive and _bitten); turning speed measured from the logs of Dec 26
+const PW = {min: 0, off: 10};
+function drawPower() {
+  const base = shaped(P.speed) * Math.max(0.35, 1 - 0.6 * PW.off / P.pivot), l = Math.min(100, base + P.kp * PW.off), r = Math.max(0, base - P.kp * PW.off), fl = shaped(PW.min);
+  const lift = x => {const y = Math.max(-100, Math.min(100, x)); return Math.abs(y) < GEO.tm / 2 ? 0 : Math.max(Math.abs(y), PW.min >= 1 ? fl : GEO.tm)};
+  const old = [lift(l), lift(r)], bite = PW.min >= 1 && r > 0 && r < fl && PW.off >= 6, now = bite ? [lift(l), 0] : old;
+  const XS = [0, 20, 30, 60, 118, 200], WS = [0, 1.5, 11, 24, 36, 150];
+  const turn = d => {let i = 1; while (i < 5 && d > XS[i]) i++; return WS[i - 1] + (WS[i] - WS[i - 1]) * (d - XS[i - 1]) / (XS[i] - XS[i - 1])};
+  const row = (n, v) => `<div style="margin-top:16px"><b>${n}</b>` + v.map((x, i) => `<div style="display:grid;grid-template-columns:3.2em minmax(0,1fr) 3.4em;gap:10px;align-items:center;font-size:15px;margin-top:4px"><span>${i ? "right" : "left"}</span><div style="height:12px;border-radius:6px;background:var(--rule)"><div style="height:12px;border-radius:6px;background:${x ? "var(--ink)" : "transparent"};width:${x.toFixed(1)}%"></div></div><span style="text-align:right">${Math.round(x)} %</span></div>`).join("") + `<div style="font-size:14px;color:var(--mut);margin-top:4px">turns about ${turn(v[0] - v[1]).toFixed(0)}° a second to the right</div></div>`;
+  $("#pwBars").innerHTML = row("Without the rule (before December 26)", old) + row("Now", now);
+  const res = $("#pwRes");
+  res.className = "res " + (now[0] - now[1] < 20 && PW.off >= 6 ? "bad" : "ok");
+  res.textContent = bite ? "Least power would swallow the steering: it stops the right track instead." : now[0] - now[1] < 20 && PW.off >= 6 ? "Hardly any difference between the tracks: it turns very slowly. More Steering helps." : "The steering gets through.";
+}
+const pwH = {min: slider($("#pwCtl"), "pwMin", "Least power that moves it %", 0, 80, 1, PW, "min", "0 = only the firmware's minimum. Try 32, the value of the run that drove 70 cm beside the line.", drawPower, "")};
+slider($("#pwCtl"), "pwOff", "Line to the right by °", 0, 40, 1, PW, "off", "Not a setting: where the target is.", drawPower, "°");
+
+// ---------- a lost line (line.py _corner, _found, _own_way)
+const LO = {far: 115, kind: 0};
+const LKIND = ["A line that leads on", "The line it came along", "Printed letters"];
+$("#losKind").innerHTML = LKIND.map((s, i) => `<button data-lk="${i}">${s}</button>`).join("");
+$("#losKind").addEventListener("click", e => {const b = e.target.closest("[data-lk]"); if (b) {LO.kind = +b.dataset.lk; drawLost()}});
+function drawLost() {
+  const far = LO.kind === 0 && LO.far > 60;
+  const q = [["Is it tape? As wide and solid as the line, not thin strokes or a tile seam.", LO.kind === 2, "No: ignored.", "Yes."],
+    ["Does it lead back along the last 1.5 m it drove?", LO.kind === 1, "Yes: not taken, it looks on.", "No."],
+    [`Does it begin more than 6 cm behind the lower edge of the picture? (${LO.far} mm)`, far, "Yes: probably another part of the course. It turns on.", "No: the line it was on comes in near the robot."]];
+  let at = q.findIndex(x => x[1]);
+  $("#losFlow").innerHTML = q.map((x, i) => `<div class="${i === at ? "hit" : at >= 0 && i > at ? "skip" : ""}">${x[0]} ${at >= 0 && i > at ? "" : `<b>${x[1] ? x[2] : x[3]}</b>`}</div>`).join("") + (at < 0 ? `<div class="hit">It takes this line.</div>` : "");
+  const res = $("#losRes");
+  res.className = "res " + (at < 0 ? "ok" : "bad");
+  res.textContent = at < 0 ? "Taken: it stops turning and follows it." : far ? "Only taken if there is nothing better on both sides." : "Not taken: it goes on looking.";
+  document.querySelectorAll("[data-lk]").forEach(b => b.classList.toggle("on", +b.dataset.lk === LO.kind));
+  const svg = $("#losv"); svg.textContent = "";
+  const X = x => 260 + x * 0.75, Y = y => 262 - y * 0.75, y0 = 146;
+  el("rect", {x: 0, y: 0, width: 520, height: 330, fill: "#f6f6f2"}, svg);
+  el("polygon", {points: `${X(-95)},${Y(y0)} ${X(95)},${Y(y0)} ${X(165)},${Y(340)} ${X(-165)},${Y(340)}`, fill: "rgba(10,159,191,.13)", stroke: "rgba(10,159,191,.6)", "stroke-width": 1.5}, svg);
+  el("line", {x1: X(-125), y1: Y(y0 + 60), x2: X(125), y2: Y(y0 + 60), stroke: "#d7263d", "stroke-width": 2, "stroke-dasharray": "7 5"}, svg);
+  el("text", {x: X(-128), y: Y(y0 + 60) + 5, "font-size": 14, "font-weight": 700, fill: "#d7263d", "text-anchor": "end"}, svg, "6 cm");
+  el("text", {x: X(-101), y: Y(y0) + 5, "font-size": 14, fill: "#07738b", "text-anchor": "end"}, svg, "lower edge of the picture");
+  const ys = y0 + LO.far;
+  if (LO.kind === 2) el("text", {x: X(20), y: Y(ys), "font-size": 22, "font-weight": 800, fill: "#3a3f46", "text-anchor": "middle"}, svg, "Checkpoint");
+  else {
+    el("line", {x1: X(20), y1: Y(ys), x2: X(45), y2: Y(345), stroke: "#121417", "stroke-width": 14}, svg);
+    if (LO.kind === 1) el("path", {d: `M ${X(78)} ${Y(330)} L ${X(62)} ${Y(ys + 20)} m -7 -9 l 6 11 l 9 -8`, fill: "none", stroke: "#ee7614", "stroke-width": 3}, svg), el("text", {x: X(84), y: Y(ys + 60), "font-size": 14, "font-weight": 700, fill: "#b35408"}, svg, "drove here before");
+  }
+  const g = el("g", {transform: `translate(${X(0)} ${Y(0)}) scale(.5)`}, svg);
+  el("rect", {x: -97, y: -137, width: 41, height: 266, rx: 14, fill: "#4a4f57"}, g); el("rect", {x: 56, y: -137, width: 41, height: 266, rx: 14, fill: "#4a4f57"}, g); el("rect", {x: -58, y: -146, width: 116, height: 271, rx: 8, fill: "#262a30"}, g);
+  el("path", {d: `M ${X(-75)} ${Y(92)} a 90 90 0 0 1 112 0`, fill: "none", stroke: "#1e9a3b", "stroke-width": 3}, svg);
+  el("path", {d: `M ${X(-75) + 112} ${Y(92)} l -13 -2 l 8 -10 z`, fill: "#1e9a3b"}, svg);
+}
+slider($("#losCtl"), "loFar", "The piece begins mm behind the edge", 0, 180, 5, LO, "far", "How far beyond the lower edge of the picture the black begins.", drawLost, " mm");
 
 // ---------- 90° turns: a model of the STM32 TURN loop (firmware turn.cpp)
 const TU = {max: 60, min: 30, floor: 45}, TUs = {coast: 0.10};
@@ -1437,9 +1896,16 @@ function drawDecide() {
 $("#obScn").innerHTML = SCN.map((s, i) => `<button data-scn2="${i}">${s[0]}</button>`).join("");
 $("#obScn").addEventListener("click", e => {const b = e.target.closest("[data-scn2]"); if (b) {obScn = +b.dataset.scn2; drawDecide()}});
 // going round: same moves as line.py _obstacle, checked against the CAD footprint
-const FOOT = (() => {const p = []; for (let x = -97; x <= 97; x += 8) p.push([x, -129], [x, 146]); for (let y = -129; y <= 146; y += 8) p.push([-97, y], [97, y]); return p})();
+// (tracks and body, and in front of them the nose with the arm up to Robot front)
+const foot = f => {const p = []; for (let x = -97; x <= 97; x += 8) p.push([x, -129], [x, 137]); for (let y = -129; y <= 137; y += 8) p.push([-97, y], [97, y]);
+  for (let x = -58; x <= 58; x += 8) p.push([x, f]); for (let y = 137; y <= f; y += 8) p.push([-58, y], [58, y]); return p};
+// how far it really drives, line.py _way_round: the two settings are the least
+function wayRound(out, pass) {
+  const w = Math.min(200, Math.max(120, OB.size)), edge = OB.size / 2 + (w > 130 ? 25 : 0);
+  return [Math.max(out, Math.min(350, edge + 140)), Math.max(pass, S.front + S.obst + w + 140)];
+}
 function detour(out, pass) {
-  const sg = 1, cy = S.front + S.obst + OB.size / 2, half = OB.size / 2;
+  const FOOT = foot(S.front), sg = 1, cy = S.front + S.obst + OB.size / 2, half = OB.size / 2;
   const hits = (x, y, h) => {const c = Math.cos(h * D), s = Math.sin(h * D);
     for (const [fx, fy] of FOOT) {const wx = x + fx * c + fy * s, wy = y - fx * s + fy * c; if (Math.abs(wx) <= half && Math.abs(wy - cy) <= half) return true} return false};
   const poses = [], phases = [];
@@ -1457,65 +1923,91 @@ function detour(out, pass) {
   return {poses, phases, hit, cy, back};
 }
 function drawDetour() {
-  const r = detour(OB.out, OB.pass), svg = $("#obdv"); svg.textContent = "";
-  const xmin = -320, xmax = Math.max(OB.out + 260, 420), ymin = -220, ymax = Math.max(OB.pass + 260, r.cy + OB.size / 2 + 120);
+  const [out, pass] = wayRound(OB.out, OB.pass), r = detour(out, pass), svg = $("#obdv"); svg.textContent = "";
+  const xmin = -320, xmax = Math.max(out + 260, 420), ymin = -220, ymax = Math.max(pass + S.front + 60, r.cy + OB.size / 2 + 120);
   const sc = Math.min(520 / (xmax - xmin), 560 / (ymax - ymin)), X = x => (x - xmin) * sc, Y = y => 560 - (y - ymin) * sc;
   el("rect", {x: X(-9.5), y: 0, width: 19 * sc, height: 560, fill: "#121417"}, svg);
   el("rect", {x: X(-OB.size / 2), y: Y(r.cy + OB.size / 2), width: OB.size * sc, height: OB.size * sc, fill: "#a87b4f", stroke: "#6b4a2a", "stroke-width": 2}, svg);
   el("polyline", {points: r.poses.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" "), fill: "none", stroke: "#0a9fbf", "stroke-width": 3, "stroke-dasharray": "8 6"}, svg);
   const ghost = (p, col, w) => {
     const g = el("g", {transform: `translate(${X(p[0])} ${Y(p[1])}) rotate(${p[2]}) scale(${sc})`}, svg);
-    el("rect", {x: -97, y: -146, width: 194, height: 275, rx: 10, fill: "none", stroke: col, "stroke-width": w / sc}, g);
+    el("path", {d: `M-97 129 V-137 H-58 V${-S.front} H58 V-137 H97 V129 Z`, fill: "none", stroke: col, "stroke-width": w / sc}, g);
     el("path", {d: "M0 -120 l-22 34 h44 z", fill: col}, g);
   };
   const keyIdx = [0, r.phases.indexOf("turning to pass"), r.phases.indexOf("turning back to the line"), r.poses.length - 1];
   keyIdx.forEach(i => ghost(r.poses[i], "#14171b", 1.5));
   if (r.hit >= 0) ghost(r.poses[r.hit], "#d7263d", 3);
   el("text", {x: X(-OB.size / 2) - 6, y: Y(r.cy) + 5, "font-size": 14, "font-weight": 700, fill: "#6b4a2a", "text-anchor": "end"}, svg, `${OB.size} mm`);
-  // smallest settings that clear it
-  let minPass = null, minOut = null;
-  for (let p = 100; p <= 1000; p += 20) if (detour(OB.out, p).hit < 0) {minPass = p; break}
-  for (let o = 60; o <= 600; o += 20) if (detour(o, OB.pass).hit < 0) {minOut = o; break}
   const res = $("#obdRes");
   res.className = "res " + (r.hit < 0 ? "ok" : "bad");
   res.innerHTML = "";
-  const tip = `For this obstacle it needs Obstacle: past ${minPass ? "at least " + minPass : "more than 1000"} mm (with out ${OB.out}), or Obstacle: out ${minOut ? "at least " + minOut : "more than 600"} mm (with past ${OB.pass}).`;
-  res.append(r.hit < 0 ? "Gets round without touching it." : `Hits it while ${r.phases[r.hit]}.`, Object.assign(document.createElement("small"), {textContent: tip}));
+  const more = [out > OB.out && "out", pass > OB.pass && "past"].filter(Boolean);
+  const tip = `It drives ${Math.round(out)} mm out and ${Math.round(pass)} mm past it. ` + (more.length ? `That is more than your setting for ${more.join(" and ")}, because Robot front (${S.front} mm) and this obstacle need it.` : "That is what your settings say, it needs less.");
+  let need = null;                                            // how far past it would have to drive to clear it
+  if (r.hit >= 0) for (let p = pass; p <= pass + 400; p += 2) if (detour(out, p).hit < 0) {need = Math.round(p); break}
+  const small = need && need - pass <= 30 && r.phases[r.hit] === "turning along the line";
+  res.append(r.hit < 0 ? "Gets round without touching it." : small ? `Its back corner brushes the obstacle by about ${Math.max(1, Math.round((need - pass) / 10))} cm while ${r.phases[r.hit]}.` : `Hits it while ${r.phases[r.hit]}.`,
+    Object.assign(document.createElement("small"), {textContent: tip + (need ? ` It would need ${need} mm past an obstacle as deep as it is wide${need > 600 ? ", more than the slider reaches: look at this on the real robot first" : ""}.` : "")}));
 }
 const obH = {};
 obH.h = slider($("#obhCtl"), "oH", "Obstacle taller than mm", 40, 200, 1, OB, "h", "Taller than this, in front, closer than Obstacle closer than = tall. Keep it under 150 (obstacles) and over ramps and bumps.", drawHeights, " mm");
 obH.wall_w = slider($("#obkCtl"), "oWall", "Wider than this = wall mm", 200, 600, 10, OB, "wall_w", "An obstacle covers at most one 30 cm tile.", drawDecide, " mm");
 obH.white_s = slider($("#obkCtl"), "oWhite", "White = wall below saturation", 10, 120, 1, OB, "white_s", "Only used when it can't see the floor in front of the thing.", drawDecide, "");
-obH.out = slider($("#obdCtl"), "oOut", "Obstacle: out mm", 80, 400, 10, OB, "out", "How far it drives sideways.", drawDetour, " mm");
-obH.pass = slider($("#obdCtl"), "oPass", "Obstacle: past mm", 150, 800, 10, OB, "pass", "How far it drives alongside before turning back.", drawDetour, " mm");
+obH.out = slider($("#obdCtl"), "oOut", "Obstacle: out mm", 80, 400, 10, OB, "out", "How far it drives sideways, at least.", drawDetour, " mm");
+obH.pass = slider($("#obdCtl"), "oPass", "Obstacle: past mm", 150, 600, 10, OB, "pass", "How far it drives alongside before turning back, at least.", drawDetour, " mm");
 slider($("#obdCtl"), "oSize", "Obstacle size mm", 60, 300, 10, OB, "size", "The field: up to one 300 mm tile.", drawDetour, " mm");
 obH.side = {set(v) {OB.side = v; document.querySelectorAll("[data-side]").forEach(b => b.classList.toggle("on", b.dataset.side === v))}};
 $("#obSide").addEventListener("click", e => {const b = e.target.closest("[data-side]"); if (b) {obH.side.set(b.dataset.side); if (afterChange) afterChange()}});
 
 // ---------- red strip, distances, the end
-const RD = {s: 90, real: 180, set: 300, wait: 6};
+const RD = {s: 90, v: 50, real: 180, set: 300, wait: 6, src: "enc", mm: 0.0859, rmm: 0.082, hi: 0.88, ss: 50};
 const RSW = [["Red strip", 177, 200, 170], ["Red in shadow", 178, 170, 60], ["Orange tape", 10, 200, 220], ["Pink", 165, 120, 220],
   ["Wood", 12, 90, 170], ["Dark brown", 8, 140, 70], ["Faded red", 176, 80, 200], ["Magenta", 155, 200, 200]];
 function drawRed() {
   $("#redSw").innerHTML = RSW.map(([n, h, s, v]) => {
-    const why = !(h <= 8 || h >= 170) ? "hue isn't red" : s < RD.s ? "not saturated enough" : v < 50 ? "too dark" : "";
+    const why = !(h <= 8 || h >= 170) ? "hue isn't red" : s < RD.s ? "not saturated enough" : v < RD.v ? "too dark" : "";
     return `<div><i style="background:${hsv2rgb(h, s, v)}"></i><b>${n}</b><span class="${why ? "no" : "ok"}">${why ? "not red: " + why : "counts as red"}</span><br><span class="no">H ${h} S ${s} V ${v}</span></div>`;
   }).join("");
 }
+const SILW = [["Silver tape", 100, 15, 165], ["Shiny spot on it", 0, 4, 252], ["White floor", 100, 12, 215], ["Shadow on the floor", 100, 22, 195], ["Grey print", 0, 10, 150], ["Black line", 100, 25, 40], ["Blue print", 110, 120, 160], ["Strip mirroring the arm", 108, 62, 160]];
+function drawSilver() {
+  const fl = 215, thr = Math.min(B.maxv, B.ratio * fl);        // linevision._is_silver, on a floor of brightness 215
+  $("#silSw").innerHTML = SILW.map(([n, h, s, v]) => {
+    const why = s >= RD.ss ? "too much colour" : v >= 250 && fl < 225 ? "" : v <= thr * 1.3 ? "almost black" : v >= RD.hi * fl ? "as bright as the floor" : "";
+    return `<div><i style="background:${hsv2rgb(h, s, v)}"></i><b>${n}</b><span class="${why ? "no" : "ok"}">${why ? "not silver: " + why : "counts as silver" + (n === "Grey print" ? ": only its shape keeps it out" : "")}</span><br><span class="no">S ${s} V ${v}, floor ${fl}</span></div>`;
+  }).join("");
+}
 function drawDist() {
+  document.querySelectorAll("[data-src]").forEach(b => b.classList.toggle("on", b.dataset.src === RD.src));
+  ["dReal", "dSet"].forEach(i => document.getElementById(i).closest(".ctl").classList.toggle("idle", RD.src === "enc"));
+  ["dRmm", "dMm"].forEach(i => document.getElementById(i).closest(".ctl").classList.toggle("idle", RD.src !== "enc"));
+  if (RD.src === "enc") {
+    const f = RD.rmm / RD.mm, off = Math.abs(f - 1) * 100;
+    $("#distBars").innerHTML = [["Drive on into a green crossing", 146], ["Straight piece of the line map", 300], ["Obstacle: past", 650]].map(([n, d]) => {
+      const a = d * f, max = Math.max(d, a) * 1.1;
+      return `<div style="margin-top:16px"><b>${n}: ${d} mm planned</b><div style="font-size:14px;color:var(--mut);margin-top:4px">really drives ${Math.round(a)} mm</div><div style="height:12px;border-radius:6px;background:${Math.abs(a - d) > 20 ? "var(--red)" : "var(--acc)"};width:${Math.min(100, a / max * 100).toFixed(1)}%"></div></div>`;
+    }).join("") + `<p style="font-size:14px;color:var(--mut);margin-top:12px">${off < 1 ? "The saved length of a count is right." : `${off.toFixed(0)} % off: ${f < 1 ? "it stops and turns too early" : "it goes too far"}. Measure it with Driven distance on the Calibrate page.`} The camera said 4 to 7 % less than the counts in your runs of December 29, so the sample starts there. A slipping track counts way that isn't there.</p>`;
+    return;
+  }
   const learned = Math.max(0.6 * RD.set, Math.min(1.6 * RD.set, RD.real));
-  const rows = [["Drive on into a green crossing", 160], ["Obstacle: out", OB.out], ["Back up while searching", 100]];
+  const rows = [["Drive on into a green crossing", 146], ["Obstacle: out", OB.out], ["Back up while searching", 100]];
   const bar = (v, max, col) => `<div style="height:12px;border-radius:6px;background:${col};width:${Math.min(100, v / max * 100).toFixed(1)}%"></div>`;
   $("#distBars").innerHTML = rows.map(([n, d]) => {
     const a = d * RD.real / RD.set, b = d * RD.real / learned, max = Math.max(d, a, b) * 1.1;
     return `<div style="margin-top:16px"><b>${n}: ${d} mm planned</b>` +
       `<div style="font-size:14px;color:var(--mut);margin-top:4px">really drives ${Math.round(a)} mm at the start</div>${bar(a, max, Math.abs(a - d) > 20 ? "var(--red)" : "var(--acc)")}` +
       `<div style="font-size:14px;color:var(--mut);margin-top:4px">${Math.round(b)} mm once it has learned (${Math.round(learned)} mm/s)</div>${bar(b, max, Math.abs(b - d) > 20 ? "var(--red)" : "var(--acc)")}</div>`;
-  }).join("") + `<p style="font-size:14px;color:var(--mut);margin-top:12px">Set it to the mm/s @100% value the Line following card shows after a run over a few crossings.${RD.real < 0.6 * RD.set ? " Your real speed is below 0.6 × the setting, so it can never learn it fully: lower the setting." : ""}</p>`;
+  }).join("") + `<p style="font-size:14px;color:var(--mut);margin-top:12px">Set it to the mm/s @100% value the Line page shows after a run over a few crossings.${RD.real < 0.6 * RD.set ? " Your real speed is below 0.6 × the setting, so it can never learn it fully: lower the setting." : ""}</p>`;
 }
 const rdH = {};
 rdH.s = slider($("#redCtl"), "dRedS", "Red min saturation", 30, 220, 1, RD, "s", "Up if other things look red (wood, orange); down if the strip is missed.", drawRed, "");
-slider($("#distCtl"), "dReal", "Real speed at 100 % mm/s", 100, 600, 10, RD, "real", "The robot's real speed, not a setting. Yours learned 180 (the lowest it may go from 300).", drawDist, "");
+rdH.v = slider($("#redCtl"), "dRedV", "Red min brightness", 10, 200, 1, RD, "v", "Up if dark brown things look red; down if the strip is missed in shadow.", drawRed, "");
+rdH.hi = slider($("#silCtl"), "dSilHi", "Silver below × floor", 0.6, 0.98, 0.01, RD, "hi", "Up if the strip is missed; down if plain floor or a light shadow counts.", drawSilver, "");
+rdH.ss = slider($("#silCtl"), "dSilS", "Silver max saturation", 20, 120, 1, RD, "ss", "Up if the strip mirrors something coloured and is missed.", drawSilver, "");
+rdH.mm = slider($("#distCtl"), "dMm", "Saved: mm per count", 0.07, 0.1, 0.0005, RD, "mm", "0.0859 until you measure it. Shown here, but only the Calibrate page changes it.", drawDist, "");
+slider($("#distCtl"), "dRmm", "Really: mm per count", 0.07, 0.1, 0.0005, RD, "rmm", "The robot, not a setting.", drawDist, "");
+$("#distSrc").addEventListener("click", e => {const b = e.target.closest("[data-src]"); if (b) {RD.src = b.dataset.src; drawDist()}});
+slider($("#distCtl"), "dReal", "Real speed at 100 % mm/s", 100, 600, 10, RD, "real", "The robot's real speed, not a setting.", drawDist, "");
 rdH.set = slider($("#distCtl"), "dSet", "Speed at 100 % mm/s", 100, 1000, 10, RD, "set", "The setting it starts from.", drawDist, "");
 rdH.wait = slider($("#goalCtl"), "dWait", "Goal: wait s", 5, 15, 1, RD, "wait", "How long it stays on the strip before \"finished\". The rules need 5 s standing still.", () => goalRun(false), " s");
 let goalT = null;
@@ -1542,6 +2034,7 @@ const LINK = [
   [S, "mask_y", "mask_y_mm", 1, () => camH.mask_y], [S, "front", "front_mm", 1, () => camH.front], [S, "obst", "obst_mm", 1, () => camH.obst],
   [P, "corner_deg", "corner_deg", 1, () => drvH.corner_deg], [P, "speed", "speed", 1, () => drvH.speed], [P, "kp", "steer_kp", 1, () => drvH.kp], [P, "kd", "steer_kd", 1, () => drvH.kd],
   [P, "pivot", "pivot_deg", 1, () => drvH.pivot], [P, "ppct", "pivot_pct", 1, () => drvH.ppct],
+  [P, "map", "line_map", 1, () => drvH.map], [P, "mem", "path_mem", 1, () => drvH.mem], [P, "corners", "corners", 1, () => drvH.corners], [PW, "min", "move_min", 1, () => pwH.min],
   [B, "ratio", "black_ratio", 1, () => blkH.ratio], [B, "maxv", "black_max_v", 1, () => blkH.maxv],
   [Gs, "s", "green_s", 1, () => grnH.s], [Gs, "v", "green_v", 1, () => grnH.v],
   [S, "pitch", "pitch_deg", 0, () => camH.pitch], [S, "cam_h", "cam_h_mm", 0, () => camH.cam_h], [S, "cam_y", "cam_y_mm", 0, () => camH.cam_y],
@@ -1551,13 +2044,13 @@ const LINK = [
   [GP, "speed", "gap_speed", 1, () => gapH.speed], [GP, "mm", "gap_mm", 1, () => gapH.mm],
   [OB, "h", "obst_h_mm", 1, () => obH.h], [OB, "wall_w", "obst_wall_w_mm", 1, () => obH.wall_w], [OB, "white_s", "obst_white_s", 1, () => obH.white_s],
   [OB, "out", "obst_out_mm", 1, () => obH.out], [OB, "pass", "obst_pass_mm", 1, () => obH.pass], [OB, "side", "obst_side", 1, () => obH.side],
-  [RD, "s", "red_s", 1, () => rdH.s], [RD, "set", "speed_mm_s", 1, () => rdH.set], [RD, "wait", "goal_wait_s", 1, () => rdH.wait]];
+  [RD, "s", "red_s", 1, () => rdH.s], [RD, "v", "red_v", 1, () => rdH.v], [RD, "hi", "silver_hi", 1, () => rdH.hi], [RD, "ss", "silver_s", 1, () => rdH.ss], [RD, "mm", "enc_mm", 0, () => rdH.mm], [RD, "set", "speed_mm_s", 1, () => rdH.set], [RD, "wait", "goal_wait_s", 1, () => rdH.wait]];
 let robotLine = null, ws = null, rid = 1;
 const waiting = new Map();
 function pendingList() {
   if (!robotLine) return [];
   return LINK.filter(([o, k, rk, send]) => send && (typeof robotLine[rk] === "number" ? Math.abs(o[k] - robotLine[rk]) > 1e-9
-    : typeof robotLine[rk] === "string" && robotLine[rk] !== o[k]));
+    : ["string", "boolean"].includes(typeof robotLine[rk]) && robotLine[rk] !== o[k]));
 }
 function showPending() {
   if (!ON_ROBOT) return;
@@ -1565,12 +2058,12 @@ function showPending() {
   bar.hidden = !robotLine || !pl.length;
   $("#sendTxt").textContent = pl.length ? `Not on the robot yet: ${pl.map(([o, k, rk]) => `${LBL[rk] || rk} ${vf(robotLine[rk])} → ${vf(o[k])}`).join(", ")}` : "";
 }
-const vf = v => typeof v === "number" ? fmt(v) : String(v);
+const vf = v => typeof v === "string" ? v : fmt(v);
 LBL.obst_side = "Obstacle side";
 afterChange = showPending;
 function loadRobot(all) {
   for (const [o, k, rk, send, h] of LINK) {
-    if (typeof robotLine[rk] !== "number" && typeof robotLine[rk] !== "string") continue;
+    if (!["number", "string", "boolean"].includes(typeof robotLine[rk])) continue;
     o[k] = robotLine[rk]; h().set(robotLine[rk]);
   }
   if (Array.isArray(robotLine.green_h)) {Gs.h0 = robotLine.green_h[0]; Gs.h1 = robotLine.green_h[1]}
@@ -1580,7 +2073,8 @@ function loadRobot(all) {
   if (typeof robotLine.entry_mm === "number") ENTRY = robotLine.entry_mm;
   if (typeof robotLine.speed_mm_s === "number") GEO.mmps = robotLine.speed_mm_s;
   if (typeof robotLine.track_min === "number") GEO.tm = robotLine.track_min;
-  camAll(); makePatch(); drawBlack(); drawGreen(); restart(); redrawAll(); showPending();
+  if (typeof robotLine.cross_offset_mm === "number") {LT.v = robotLine.cross_offset_mm; lrH.set(LT.v)}
+  camAll(); idle(); makePatch(); drawBlack(); drawGreen(); restart(); redrawAll(); showPending(); drawRef(robotLine); filter();
 }
 function bar(state, text) {
   $("#robotBar").innerHTML = `<span class="dot${state ? " on" : ""}"></span>`;
@@ -1622,11 +2116,11 @@ $("#sendGo").addEventListener("click", async () => {
 });
 $("#sendUndo").addEventListener("click", () => loadRobot(false));
 if (ON_ROBOT) {document.body.classList.add("robot"); connect()}
-else bar(false, "To send settings to the robot, open this guide from the robot: http://<robot address>:8080/guide (there is a link in the Line following card). This copy on claude.ai can't reach the robot: pages here aren't allowed to talk to devices on your network.");
+else bar(false, "To send settings to the robot, open this guide from the robot: http://<robot address>:8080/guide (there is a link on the Line page, under Run). This copy on claude.ai can't reach the robot: pages here aren't allowed to talk to devices on your network.");
 
 // ---------- start
-function redrawAll() {runTurn(false); rampRun(); gapRun(); drawHeights(); drawDecide(); drawDetour(); drawRed(); drawDist(); goalRun(false)}
-camAll(); reset(); vals(); drawBlack(); drawGreen(); drawMapv(); redrawAll();
+function redrawAll() {runTurn(false); rampRun(); gapRun(); drawHeights(); drawDecide(); drawDetour(); drawRed(); drawSilver(); drawDist(); goalRun(false); drawStraight(); drawRuler(); drawEnc(); drawLearn(); drawPower(); drawLost()}
+camAll(); reset(); idle(); vals(); drawBlack(); drawGreen(); drawMapv(); redrawAll();
 requestAnimationFrame(loop);
 }
 </script>

@@ -350,3 +350,22 @@ Real runs of Dec 29, 23:53 (78 s) and 23:55 (104 s), battery 11.3 V, speed 15. C
 - 00:42: after the robot was off the mat it twice took a straight line for "the line I came along" (heading 141 degrees different). Not fixed.
 - 1 m by hand with Drive > Encoders for `enc_mm`.
 - New in `tests/line/real-robot`: `NOW=1` in `runf.py`, `mapreplay.py` (the map on recorded pictures), `evl.py`, `pics.py`.
+
+## Update 2026-12-30 (afternoon): interactive settings guide brought up to date
+
+**What Mohamed asked:** the guide must show all the new line following features.
+
+**Where it lives (keep the three the same):** `pi/static/guide.html` (the robot serves it at `/guide`), `code/page-sources/settings-guide.html` in the pack, and the online copy (link in START-HERE).
+
+**New in it**
+- "What's new" list, each point marked "Seen on the robot" or "Not proven yet". Change the mark there (`NEWS` in the page) when a real run proves something.
+- Steering playground with Line map and Remember line on or off, new courses: octagon + 90 degree corner and half square.
+- New parts: Calibrate page (is the line straight enough, ruler check, driven distance), Learn turn point, Least power, lost line, silver strip, distance from the encoder.
+- Obstacles: the drawing uses the way the robot really works out (`_way_round`), with the nose at Robot front.
+- All settings: switches and colours added, robot values from the run of Dec 30, 01:00 (`cam_y_mm` 83, no longer 136). On the robot it shows the values it reads from it.
+- Line map, Remember line, Corners, Least power, red brightness and the silver values can be sent to the robot from the guide.
+
+**Tested:** laptop size (dark) and phone size (light), all sliders at both ends, all buttons, all 6 courses with Line map on and off, sending 5 settings to the simulated robot (`server.py --sim`). Not opened on the real robot yet: needs `update_pi.bat`.
+
+**Found while drawing it, not changed in the program**
+- Going round an obstacle, the last turn back onto the line can touch it: `_way_round` leaves 140 mm behind the block, but the robot's back corner reaches 161 mm (97 mm to the side, 129 mm back). About 2 cm too little for a block as deep as wide. Calculated from the CAD sizes, not seen on the robot. The "Obstacle: past" slider ends at 600 and can't fix it. Idea: 40 mm more room in `_way_round`. Mohamed decides.
