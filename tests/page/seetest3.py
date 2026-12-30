@@ -1,0 +1,12 @@
+exec(open('/tmp/seetest2.py').read().split("go('ten quiet")[0])
+def floor(kind):
+    im=np.full((480,640,3),(205,210,212),np.uint8)
+    if kind=='straight': cv2.line(im,(330,480),(300,0),(25,25,28),44)
+    if kind=='curve': cv2.ellipse(im,(620,480),(330,470),0,180,270,(25,25,28),40)
+    if kind=='corner': cv2.polylines(im,[np.array([[320,480],[320,230],[640,230]])],False,(25,25,28),44)
+    if kind=='box': cv2.rectangle(im,(200,80),(520,330),(40,40,42),-1); cv2.rectangle(im,(215,95),(505,300),(230,190,120),-1)
+    if kind=='cable': cv2.line(im,(0,300),(640,350),(20,20,20),7)
+    if kind=='legs': cv2.rectangle(im,(150,0),(230,330),(40,40,45),-1); cv2.rectangle(im,(330,0),(410,330),(40,40,45),-1)
+    if kind=='shadow': im[200:,:]=(im[200:,:]*.55).astype(np.uint8)
+    return cv2.GaussianBlur(im,(5,5),0)
+for k in ('straight','curve','corner','box','cable','legs','shadow'): go(k,6,lambda u,im=floor(k):(im,dep.copy()))

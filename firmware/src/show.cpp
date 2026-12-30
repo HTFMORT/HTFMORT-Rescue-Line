@@ -3,7 +3,9 @@
 #include "imu.h"
 #include "leds.h"
 #include "motors.h"
+#include "poses.h"
 #include "power.h"
+#include "servomap.h"
 #include "servos.h"
 #include "songs.h"
 #include "ui_config.h"
@@ -23,7 +25,8 @@ static uint16_t lastHz = 0;
 static bool special = false;                 // police siren generated in code
 static const Songs::Song *thenSong = nullptr; // plays once after the current one (jackpot)
 static int8_t songSel = -1;                  // -1 = each mood its own song
-static uint8_t jackSong = Songs::JACKPOT_SONG;
+static bool winSpeaker = false;              // a song from the Pi is chosen and can play
+static uint8_t winMode = 0;                  // the party is a jackpot: 1 = Tetris on the buzzer, 2 = a song on the speaker
 static uint8_t mixSong = 0;                  // Mix: next song in the list
 
 static void play(const Songs::Song &sg, bool loop) {
@@ -77,7 +80,8 @@ static void lightsFor(Mood m) {
 }
 
 static void musicFor(Mood m) {
-  if (!musicOn) { silence(); return; }
+  if (!musicOn || winMode == 2) { silence(); return; }
+  if (winMode == 1) { play(Songs::LIST[Songs::JACKPOT_SONG], true); return; }      // again and again until the party is over
   if (songSel >= 0) { play(Songs::LIST[songSel], true); return; }      // one song picked: always that
   if (m == MIX) {                                                       // DJ: every song once, in turn
     play(Songs::LIST[mixSong % Songs::COUNT], false);
@@ -93,6 +97,7 @@ void setMood(Mood m) {
   if (m >= MOOD_COUNT) return;
   saveLights();
   party = true;
+  winMode = 0;
   moodNow = m;
   if (m == MIX) {
     mixMood = CHILL;
@@ -106,6 +111,7 @@ void setMood(Mood m) {
 
 void stopParty() {
   party = false;
+  winMode = 0;
   silence();
   if (saved) {
     Leds::setColor(svColor >> 16, svColor >> 8, svColor);
@@ -114,10 +120,10 @@ void stopParty() {
     Leds::setSpeed(svSpeed);
     saved = false;
   }
-  if (danceOn && Power::servoPowered()) {     // claws back closed, camera back
-    Servos::setAngle(SV_CLAW_L_CH, CLAW_L_CLOSED_DEG);
-    Servos::setAngle(SV_CLAW_R_CH, CLAW_R_CLOSED_DEG);
-    Servos::setAngle(SV_CAM_TILT_CH, CAM_TILT_DEG);
+  if (danceOn && Power::servoPowered() && ServoMap::state()) {     // claws back closed, camera back
+    Servos::setAngle(ServoMap::ch(ServoMap::CLAW_L), Poses::deg(Poses::CLAW_L_CLOSED));
+    Servos::setAngle(ServoMap::ch(ServoMap::CLAW_R), Poses::deg(Poses::CLAW_R_CLOSED));
+    Servos::setAngle(ServoMap::ch(ServoMap::CAM_TILT), Poses::deg(Poses::CAM_LINE));
   }
 }
 
@@ -139,8 +145,6 @@ void setSong(int i) {
 }
 void nextSong() { setSong(songSel + 1 >= Songs::COUNT ? -1 : songSel + 1); }
 const char *nowPlaying() { return (cur.notes || special) ? cur.name : ""; }
-void setJackpotSong(int i) { if (i >= 0 && i < Songs::COUNT) jackSong = i; }
-int jackpotSong() { return jackSong; }
 bool music() { return musicOn; }
 void setDance(bool on) { danceOn = on; }
 bool dance() { return danceOn; }
@@ -164,9 +168,11 @@ void jackpot(uint8_t spins, uint8_t powerPct) {
   hadPartyBefore = party;
   moodBefore = moodNow;
   setMood(MIX);
-  if (musicOn) {                              // bugle "charge!", then the jackpot song once
+  winMode = winSpeaker ? 2 : 1;
+  silence();                                  // on the speaker: ui.cpp tells the Pi to play
+  if (musicOn && winMode == 1) {              // bugle "charge!", then Tetris
     play(Songs::CHARGE_SONG, false);
-    thenSong = &Songs::LIST[songSel >= 0 ? songSel : jackSong];
+    thenSong = &Songs::LIST[Songs::JACKPOT_SONG];
   }
   Leds::setMode(Leds::CONFETTI);
   Leds::setSpeed(1.5f);
@@ -183,6 +189,17 @@ void jackpot(uint8_t spins, uint8_t powerPct) {
     sp = IDLE;
     partyEndAt = millis() + PARTY_AFTER_WIN_MS;
   }
+}
+
+void setWinOnSpeaker(bool on) { winSpeaker = on; }
+void winTetris() {
+  if (!party || winMode != 2) return;
+  winMode = 1;
+  musicFor(MIX);
+}
+void songCame() {
+  if (winMode == 1) winMode = 2;
+  silence();
 }
 
 bool spinning() { return sp != IDLE; }
@@ -274,10 +291,10 @@ static void updateMusic(uint32_t now) {
   if (noteIdx >= cur.n) {
     if (!cur.loop) {
       cur.notes = nullptr;
-      if (thenSong && musicOn) {              // charge done: the jackpot song
+      if (thenSong && musicOn) {              // charge done: Tetris
         const Songs::Song *t = thenSong;
         thenSong = nullptr;
-        play(*t, false);
+        play(*t, true);
         return;
       }
       if (party && musicOn && moodNow == MIX) musicFor(MIX);      // next song of the mix
@@ -294,15 +311,16 @@ static void updateMusic(uint32_t now) {
 }
 
 static void updateDance(uint32_t now) {
-  if (!party || !danceOn || !Power::servoPowered()) return;
+  if (!party || !danceOn || !Power::servoPowered() || !ServoMap::state()) return;
   if ((int32_t)(now - beatNext) < 0) return;
   beatNext = now + beatMs;
   beatPhase = !beatPhase;
-  int lOpen = (CLAW_L_CLOSED_DEG + CLAW_L_OPEN_DEG) / 2;   // half open is enough to dance
-  int rOpen = (CLAW_R_CLOSED_DEG + CLAW_R_OPEN_DEG) / 2;
-  Servos::setAngle(SV_CLAW_L_CH, beatPhase ? lOpen : CLAW_L_CLOSED_DEG);
-  Servos::setAngle(SV_CLAW_R_CH, beatPhase ? CLAW_R_CLOSED_DEG : rOpen);
-  Servos::setAngle(SV_CAM_TILT_CH, CAM_TILT_DEG + (beatPhase ? 6 : -6));
+  int lShut = Poses::deg(Poses::CLAW_L_CLOSED), rShut = Poses::deg(Poses::CLAW_R_CLOSED), cam = Poses::deg(Poses::CAM_LINE);
+  int lOpen = (lShut + Poses::deg(Poses::CLAW_L_OPEN)) / 2;   // half open is enough to dance
+  int rOpen = (rShut + Poses::deg(Poses::CLAW_R_OPEN)) / 2;
+  Servos::setAngle(ServoMap::ch(ServoMap::CLAW_L), beatPhase ? lOpen : lShut);
+  Servos::setAngle(ServoMap::ch(ServoMap::CLAW_R), beatPhase ? rShut : rOpen);
+  Servos::setAngle(ServoMap::ch(ServoMap::CAM_TILT), cam + (beatPhase ? 6 : -6));
 }
 
 void begin() { noTone(BUZZER_PIN); }
@@ -315,9 +333,10 @@ void update() {
     static uint8_t k = 0;
     mixMood = order[k++ % (sizeof(order) / sizeof(order[0]))];
     lightsFor(mixMood);                       // lights change every 6 s, songs play to the end
-    if (musicOn && !cur.notes && !special) musicFor(MIX);
+    if (musicOn && !cur.notes && !special && !winMode) musicFor(MIX);
     mixNext = now + 6000;
   }
+  if (!party) partyEndAt = 0;                 // ended by hand: nothing left to end later
   if (partyEndAt && sp == IDLE && (int32_t)(now - partyEndAt) >= 0) {
     partyEndAt = 0;
     if (hadPartyBefore) setMood(moodBefore);

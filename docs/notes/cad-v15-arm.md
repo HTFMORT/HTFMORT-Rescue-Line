@@ -1,6 +1,10 @@
 # Robot arm v15 (Dec 22, 2026)
 
-Delivered as a **Fusion 360 script** (`HTFMORT_arm_v15.zip`), not STL/STEP: Mohamed wants to be able to modify the whole design. It builds sketches, extrudes and about 55 user parameters. Tested against a stand-in for the Fusion API, not yet run in Fusion itself.
+**Status Dec 30, 2026: printed and mounted on the robot** (photo). It sits on the old v14 base with the 20 kg shoulder servo; the claw shells are the blue ones. Not seen yet: the arm lifting and grabbing with the new parts.
+- After the change: teach all arm poses and the pickup spot again, measure min and max of the shoulder.
+- All robot models show this arm now: whole robot v18, web page, touch screen, pictures.
+
+Delivered as a **Fusion 360 script** (`HTFMORT_arm_v15.zip`), not STL/STEP: Mohamed wants to be able to modify the whole design. It builds sketches, extrudes and about 55 user parameters. Tested against a stand-in for the Fusion API.
 
 Kinematics are the same as v14 (pivot, reach, hinge positions, claw centre), so taught poses stay valid. Arm frame: origin = shoulder shaft, X along the arm, Y across (piston at +15.8), Z up. In chassis coordinates: rotate -90 deg about Z, then move (-16.85, -125, 176.2).
 

@@ -34,7 +34,7 @@
 | Hiwonder tracked metal chassis with two motors | 1 | bought chassis | |
 | Upper and middle deck, brass standoffs | 1 set | bought with the chassis | |
 | Linear actuator, 12 V, 50 mm stroke, 50 N, 15 mm/s | 1 | bought part | Extends the arm |
-| 40 kg servo, DS32xx size, 180 degrees | 1 | bought part | Shoulder |
+| Servo in DS32xx size, 180 degrees, with metal horn | 1 | bought part | Shoulder. The robot has a 20 kg one now, the 40 kg one before it burned |
 | ES08MA II micro servo | 3 | bought part | Two claw halves, camera tilt |
 | Printed parts | see [`hardware/cad`](../hardware/cad) | **own design** | PLA, printed on a Bambu Lab A1 |
 | M2 screws with nuts, M3 screws with heat-set inserts, M4 screws with nuts | assorted | bought parts | |

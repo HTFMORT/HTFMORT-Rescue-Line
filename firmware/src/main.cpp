@@ -9,10 +9,13 @@
 #include "bus.h"
 #include "comms.h"
 #include "config.h"
+#include "guard.h"
 #include "imu.h"
 #include "leds.h"
 #include "motors.h"
+#include "poses.h"
 #include "power.h"
+#include "servomap.h"
 #include "servos.h"
 #include "display.h"
 #include "show.h"
@@ -31,11 +34,11 @@ static void automaticLeds() {
   Leds::sledAutoValue(0, (now % 1000) < 80);
   // PI: Pi link alive
   Leds::sledAutoValue(1, Comms::piAlive());
-  // ERR: a core chip is missing or I2C errors happened in the last 2 s
+  // ERR: a core chip is missing, the servo or motor protection has fired, or I2C errors happened in the last 2 s
   uint32_t e = Bus::err1 + Bus::err2;
   if (e != lastI2cErr) { lastI2cErr = e; errUntil = now + 2000; }
   bool missing = !Servos::present() || !Power::motor().present || !Power::servo().present || !Imu::present();
-  Leds::sledAutoValue(4, missing || now < errUntil);
+  Leds::sledAutoValue(4, missing || Guard::tripped() || Guard::blind() || Guard::motorTripped() || Guard::motorBlind() || now < errUntil);
   // BAT: low battery (ignored when no battery is measured, e.g. on USB only)
   int32_t vb = Power::vbatMv();
   bool batLow = vb > 3000 && vb < VBAT_LOW_MV;
@@ -113,8 +116,9 @@ static void service() {
   uint32_t now = millis();
   if (now - t10 >= 10) { t10 = now; Imu::update(); Turn::update(); Motors::update(); motorWatchdog(); }
   if (now - t20 >= 20) { t20 = now; Servos::update(); }
-  if (now - t50 >= 50) { t50 = now; Power::update(); inputs(); automaticLeds(); }
+  if (now - t50 >= 50) { t50 = now; Power::update(); Guard::sample(); ServoMap::update(); Poses::update(); inputs(); automaticLeds(); }
 
+  Guard::update();
   Beat::update();
   Stage::update();
   Show::update();
@@ -132,6 +136,9 @@ void setup() {
   Leds::begin();          // status LEDs off, strip off
   Power::begin();         // relays OFF, INA226 setup
   Servos::begin();        // PCA9685 at 50 Hz, all channels relaxed
+  ServoMap::begin();      // which servo is on which channel, from the EEPROM
+  Poses::begin();         // positions saved on the web page, from the EEPROM
+  Guard::begin();         // servo protection: threshold and shoulder limits from the EEPROM
   Motors::begin();
 
   pinMode(BUTTON_A_PIN, INPUT_PULLUP);

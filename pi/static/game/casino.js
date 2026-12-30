@@ -59,7 +59,7 @@ function fly(from, n, back) {
     c.animate([{ transform: `translate(${p[0]}px,${p[1]}px) scale(1)` }, { transform: `translate(${mx}px,${my}px) scale(1.15) rotate(200deg)`, offset: .5 }, { transform: `translate(${q[0]}px,${q[1]}px) scale(.7) rotate(420deg)` }], { duration: 620, delay: i * 55, easing: "cubic-bezier(.4,.1,.5,1)", fill: "both" }).onfinish = () => { c.remove(); if (i < 6) fx("chip"); }; }
 }
 
-/* ---- sound: everything goes through the page's volume and its on / off switch (Music tab) ---- */
+/* ---- sound: everything goes through the page's volume (Music tab) and its on / off switch (Arcade, under the slot machine) ---- */
 let nzb = null;
 function osc(type, f0, f1, dur, vol, at = 0) { const out = soundOut(), t = audio.currentTime + at, o = audio.createOscillator(), g = audio.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g).connect(out); o.start(t); o.stop(t + dur + .02); }
 function hiss(f0, f1, dur, vol, at = 0, type = "bandpass", q = 1) { const out = soundOut(), t = audio.currentTime + at; if (!nzb) { nzb = audio.createBuffer(1, audio.sampleRate, audio.sampleRate); const d = nzb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } const s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(); s.buffer = nzb; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(f).connect(g).connect(out); s.start(t, Math.random() * .5); s.stop(t + dur + .02); }
@@ -94,8 +94,8 @@ function mood(g, m) { g.cab.classList.remove("won", "spinning"); if (m) { void g
 let partyT = 0;
 const robotBusy = () => !!(lastVision?.line?.on || driveS.active || $("#colSt")?.classList.contains("run"));
 function bigWin(g, title) {
-  say(g, title, "mega"); mood(g, "won"); confettiIn(g.el.querySelector(".slotcard"), 90); stopSongs(); const d = playSong(CHARGE_I); playSong(slot.song, d + .05, 10); D?.do?.("discoDuo"); face("big");
-  if (P.party && !robotBusy() && performance.now() - partyT > 15000) { partyT = performance.now(); cmd(`JACKPOT ${P.turn ? slot.spins : 0} ${slot.pow} ${slot.song}`, true); }
+  say(g, title, "mega"); mood(g, "won"); confettiIn(g.el.querySelector(".slotcard"), 90); stopSongs(); winMusic(10); D?.do?.("discoDuo"); face("big");
+  if (P.party && !robotBusy() && performance.now() - partyT > 15000) { partyT = performance.now(); cmd(jackpotCmd(P.turn ? slot.spins : 0), true); }
 }
 function confettiIn(host, n) { const b = document.createElement("div"); b.className = "confetti"; for (let i = 0; i < n; i++) { const c = document.createElement("i"); c.style.cssText = `left:${Math.random() * 100}%;background:${["#ff5a2e", "#ffd77a", "#2bd47d", "#4da3ff", "#ff4dc4", "#fff"][i % 6]};--dx:${R(-60, 60)}px;--rot:${R(-450, 450)}deg;animation-duration:${R(1.6, 3.2)}s;animation-delay:${R(0, .5)}s`; b.append(c); } host.append(b); setTimeout(() => b.remove(), 4000); }
 /* Mort and Vita have an opinion; the face on the robot's own screen watches too (firmware with the new face) */
@@ -452,9 +452,9 @@ const total = c => { const h = c.reduce((s, x) => s + val(x), 0); return c.some(
 {
   /* the House keeps 5 % whatever the win chance is: a win pays x, three 7s 3x, and one win in six is a 777 */
   const X = () => .7125 / Math.max(.01, slot.win / 100), STK = [0, 10, 50, 100, 500]; let st = 0; try { st = +localStorage.getItem("htf_slst") || 0; } catch (e) {} if (!STK.includes(st)) st = 0;
-  const row = el(`<div class="slstake"><div class="row"><label>Play for chips</label><div class="chips">${STK.map(v => `<button class="chip" data-v="${v}">${v || "free"}</button>`).join("")}</div></div><div class="hint slpay"></div></div>`), T = slotsEl.querySelector(".tune"); T.querySelector("h2").after(row); slotsEl.querySelector(".col").append(el(bookHtml));
+  const row = el(`<div class="slstake"><div class="row"><label>Play for chips</label><div class="chips">${STK.map(v => `<button class="chip" data-v="${v}">${v || "free"}</button>`).join("")}</div></div><div class="hint slpay"></div></div>`), T = $("#slWin").closest(".tune"); T.querySelector("h2").after(row); T.parentElement.append(el(bookHtml));
   const f = v => (v < 10 ? v.toFixed(1) : Math.round(v)) + "\u00d7", show = () => { row.querySelectorAll("button").forEach(b => b.classList.toggle("sel", +b.dataset.v === st)); row.querySelector(".slpay").textContent = !st ? "Free pulls: nothing to lose, nothing to win but the party." : slot.win ? `A win pays ${f(X())}, three 7s pay ${f(3 * X())}.${slot.win > 71 ? " Yes, at this win chance you lose by winning. That's the House for you." : " The House keeps 5 %."}` : "At 0 % nothing ever wins. The House likes this setting."; };
-  row.addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (!b) return; st = +b.dataset.v; try { localStorage.setItem("htf_slst", st); } catch (e2) {} fx("chip"); show(); }); $("#slWin").addEventListener("input", show);
+  row.addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (!b) return; st = +b.dataset.v; try { localStorage.setItem("htf_slst", st); } catch (e2) {} fx("chip"); show(); }); for (const e of ["input", "robot"]) $("#slWin").addEventListener(e, show);
   let cur = 0; window.SlotChips = { in() { cur = 0; if (!st) return true; if (!stake(st)) { const r = $("#slotRes"); r.className = "slotres"; r.textContent = "Not enough chips"; return false; } cur = st; return true; }, out(o) { if (!cur) return ""; const back = o.win ? whole(cur * X() * (o.mega ? 3 : 1)) : 0, b = cur; cur = 0; const net = settle(b, back, "slots", o.win ? $("#cab") : null); return `  ${sgn(net)}`; } };
   show(); const o = window.openTab; window.openTab = function (t) { const r = o.apply(this, arguments); if (t === "arcade") { const g = G2[P.game]; g?.open?.(); book(); } return r; }; document.addEventListener("visibilitychange", () => { if (!document.hidden && tab === "arcade") G2[P.game]?.open?.(); });
 }

@@ -7,7 +7,10 @@ They are the honest record of the project. "Simulated only" means nobody had see
 | Topic | Notes |
 |---|---|
 | Line following, from the first version to the octagon | [line-following.md](line-following.md) |
+| Calibrate page | [calibration.md](calibration.md) |
 | Firmware, serial protocol, I2C trouble, ball detection | [hwtest-firmware.md](hwtest-firmware.md) |
+| Our own network for the balls | [ball-network.md](ball-network.md) |
+| Study: more sensors for the right track | [sensor-places.md](sensor-places.md) |
 | Touch screen and face | [touch-screen-ui-v2.md](touch-screen-ui-v2.md), [screen-face.md](screen-face.md) |
 | Song show, music and speaker, dance | [song-show.md](song-show.md), [music-speaker-war-tabs.md](music-speaker-war-tabs.md), [dance.md](dance.md) |
 | Web page and its two residents | [robot-page-game-ui.md](robot-page-game-ui.md), [mort-page-character.md](mort-page-character.md) |

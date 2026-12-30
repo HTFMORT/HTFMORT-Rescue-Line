@@ -11,6 +11,7 @@ static Effect cur = BALL;
 static int slotWas = -1, force_ = -1;
 static uint32_t songWas = 0, shown_ = 0;
 static float hue[4];
+static float calm_ = 0, boom_ = 0;             // 0..1: how far the normal effect steps back; how much of the strip's light is the bass hit
 
 static inline float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 static inline float frac(float v) { return v - floorf(v); }
@@ -60,7 +61,7 @@ static inline void add(int i, const Col &c, float k) {
 static const Col WHITE_ = {1, .8f, .75f};
 
 static void paint(Effect e) {
-  const float ph = Beat::phase(), fr = frac(ph), p = powf(Beat::pulse(), .6f), loud = Beat::loud(), en = Beat::energy();
+  const float ph = Beat::phase(), fr = frac(ph), p = powf(Beat::pulse(), .6f) * (1 - calm_), loud = Beat::loud(), en = Beat::energy();
   const int no = (int)floorf(ph), odd = no & 1, bar = no >> 2, inBar = no & 3, sd = Beat::seed();
   const Col c = colour(no), before = colour(no - 1), next = colour(no + 1);
   const float px1 = 1.0f / N;
@@ -161,6 +162,53 @@ static void paint(Effect e) {
   }
 }
 
+// ---- the big bass hits
+static const float HOLD = .16f, FADE = .20f, JOIN = .50f, APART = .34f;                        // seconds
+static Col boomCol(int k) {                                                                    // of the k-th hit: far away from the colours of the beat around it
+  static const uint8_t H[4] = {2, 3, 2, 3};
+  return Beat::dance() == Beat::PARTY ? hsv(hue[0] + .5f + k * .29f) : hsv(hue[H[k & 3]] + (k & 2 ? .5f : 0));
+}
+static uint32_t groupAt = 0;                   // the first hit of the group
+static int groupNo = 0;                        // counts the hits: each has another colour than the one before
+
+static void boom() {
+  uint32_t now = millis();
+  float t0 = Beat::hit(0), next = Beat::hitIn();
+  static uint32_t last = 0;
+  if (t0 < 90 && now - (uint32_t)lroundf(t0 * 1000) - last + 20 > 40) {                        // a new hit
+    uint32_t at = now - (uint32_t)lroundf(t0 * 1000);
+    if (at - last > JOIN * 1000) groupAt = at;
+    last = at;
+    groupNo++;
+  }
+  boom_ = 0;
+  // Never more than 3 flashes a second: a beat right before the hit keeps its colour but doesn't flash
+  float beat = Beat::sinceBeat();
+  calm_ = next < 90 && beat + next < APART ? 1 : 0;
+  float dark = next < .12f ? 1 - next / .12f : 0;                                              // the breath before it
+  if (t0 < JOIN + 1) {
+    bool more = next + t0 < JOIN;                                                              // the light stays on until the next one of the group
+    boom_ = more ? 1 : t0 < HOLD ? 1 : expf(-(t0 - HOLD) / FADE);
+    if (boom_ < .02f) boom_ = 0;
+    if (boom_ > .05f) dark = 0;
+  }
+  if (boom_ > 0) calm_ = max(calm_, clamp01(boom_ * 1.6f));
+  if (dark > 0 || boom_ > 0) {
+    float pw = .75f + .25f * Beat::hitPower(0), keep = (1 - .85f * dark) * (1 - boom_), r = hit(t0 / .20f) * 1.15f;
+    bool first = Beat::hit(1) - t0 > JOIN;                                                     // nothing of this group lies under the wave
+    Col c = boomCol(groupNo), old = boomCol(groupNo - 1);
+    float punch = expf((float)(int32_t)(groupAt - now) / 90) * .8f;                     // the first hit of a group is white-hot for a moment
+    for (int i = 0; i < N; i++) {
+      float m = fabsf(2 * (i + .5f) / N - 1), d = m - r;
+      for (int j = 0; j < 3; j++) px[i][j] *= keep;
+      if (boom_ <= 0) continue;
+      if (d < 0) { add(i, c, boom_ * pw * .72f); add(i, WHITE_, punch * pw); }
+      else if (!first) add(i, old, boom_ * pw * .62f);
+      if (d < .02f && d > -.22f) add(i, WHITE_, boom_ * pw * .55f * (1 + d / .22f));           // the edge of the wave
+    }
+  }
+}
+
 // What fits to which dance. The song's number says where it starts, so two songs with the same dance differ too.
 static const uint8_t SHOW[Beat::DANCES][8] = {
     {BALL, RINGS, TRAIN, PAINT, TWINS, PUMP, CHESS, TOWER},           // bounce
@@ -175,8 +223,49 @@ static const uint8_t SHOW[Beat::DANCES][8] = {
     {RAINBOW, DISCO, BALL, TOWER, RINGS, TRAIN, CHESS, FIREWORK}};    // party
 static const uint8_t CALM[4] = {WAVE, BALL, TWINS, FIREWORK};
 
+// Fast flashing is dangerous for some people: at most 3 flashes in any second. A flash = brighter by 10 % of full light, and dark again.
+// Counted for every quarter and for the whole strip; the fourth one doesn't get that bright. Before a big bass hit one is kept for it.
+struct Zone { float lo, hi, step; int8_t dir; uint32_t at[3]; };
+static Zone zone[5];
+static float dim_ = 1;                          // how far the strip is held back at the moment
+
+static void calmFlashes(uint8_t *rgb) {
+  uint32_t now = millis();
+  float g = gain() / 255, v[5] = {}, k = 1;
+  int cnt[5] = {};
+  for (int i = 0; i < N; i++) {
+    float l = (.2126f * rgb[i * 3] + .7152f * rgb[i * 3 + 1] + .0722f * rgb[i * 3 + 2]) * g;
+    int z = i * 4 / N;
+    v[z] += l; cnt[z]++;
+    v[4] += l; cnt[4]++;
+  }
+  int most = Beat::hitIn() < .7f && boom_ < .05f ? 2 : 3;
+  for (int z = 0; z < 5; z++) {
+    if (!cnt[z]) continue;
+    v[z] /= cnt[z];
+    if (zone[z].dir <= 0 && v[z] > zone[z].lo + .085f && now - zone[z].at[most - 1] < 1080) k = min(k, (zone[z].lo + .08f) / v[z]);
+  }
+  if (now - groupAt > 40) k = min(k, dim_ + .05f);        // let go gently, or the limiter flickers itself; a bass hit starts at full light
+  dim_ = k;
+  if (k < 1) for (int i = 0; i < N * 3; i++) rgb[i] = (uint8_t)(rgb[i] * k);
+  for (int z = 0; z < 5; z++) {
+    Zone &q = zone[z];
+    float l = v[z] * k;
+    q.hi = max(q.hi, l); q.lo = min(q.lo, l);
+    if (q.dir <= 0 && l > q.lo + .085f) { q.dir = 1; q.hi = q.step = l; q.at[2] = q.at[1]; q.at[1] = q.at[0]; q.at[0] = now; }
+    else if (q.dir > 0 && l > q.step + .085f) { q.step = l; q.at[0] = now; }                   // still climbing: the time of the last jump counts
+    else if (q.dir >= 0 && l < q.hi - .085f) { q.dir = -1; q.lo = l; }
+  }
+}
+
 void draw(uint8_t *rgb, uint16_t n) {
   N = constrain((int)n, 1, LED_COUNT_MAX);
+  if (Beat::test()) {                                          // sync test: one white flash on every beat, dark between them
+    float s = Beat::sinceBeat(), k = s < 0 ? 0 : s < .05f ? 1 : expf(-(s - .05f) * 16);
+    memset(rgb, k < .02f ? 0 : (int)(k * 255), N * 3);
+    shown_ = (uint32_t)(k * 255) * 0x010101u;
+    return;
+  }
   colours();
   int no = (int)floorf(Beat::phase()), slot = no >> 3, sd = Beat::seed();
   if (slot != slotWas || songWas != Beat::started()) {         // every 8 beats the next effect
@@ -184,13 +273,15 @@ void draw(uint8_t *rgb, uint16_t n) {
     songWas = Beat::started();
     cur = (Effect)(Beat::energy() < .33f ? CALM[(slot + sd) & 3] : SHOW[Beat::dance() % Beat::DANCES][(slot + sd) & 7]);
   }
-  Effect e = force_ >= 0 ? (Effect)force_ : Beat::drop() ? RAVE : cur;
+  Effect e = force_ >= 0 ? (Effect)force_ : Beat::drop() || Beat::bassDrop() ? RAVE : cur;
   memset(px, 0, sizeof(px[0]) * N);
   paint(e);
+  boom();
   for (int i = 0; i < N; i++)
     for (int j = 0; j < 3; j++) rgb[i * 3 + j] = (uint8_t)(clamp01(px[i][j] * 1.4f) * 255);
-  Col c = colour(no);
-  float k = (.35f + .65f * Beat::pulse()) * sqrtf(gain()) * 255;
+  calmFlashes(rgb);
+  Col c = boom_ > .4f ? boomCol(groupNo) : colour(no);
+  float k = (.35f + .65f * max(Beat::pulse(), boom_)) * sqrtf(gain()) * 255;
   shown_ = (uint32_t)(c.r * k) << 16 | (uint32_t)(c.g * k) << 8 | (uint32_t)(c.b * k);
   if (e != cur && force_ >= 0) cur = e;
 }
@@ -198,11 +289,12 @@ void draw(uint8_t *rgb, uint16_t n) {
 // The eye sees half as bright only at a quarter of the light, so it is squared.
 // At the loudest moments of the song: volume 0 = 18 %, 40 = 42 %, 70 = 68 %, 100 = 100 %. In a quiet moment down to 38 % of that.
 float gain() {
-  float g = (.42f + .58f * Beat::volume()) * (.62f + .38f * Beat::loud());
+  if (Beat::test()) return .7f;                                // (its flash has to be seen at any volume)
+  float g = (.42f + .58f * Beat::volume()) * (.62f + .38f * max(Beat::loud(), boom_));
   return g * g;
 }
 
 uint32_t shown() { return shown_; }
-Effect effect() { return Beat::drop() && force_ < 0 ? RAVE : cur; }
+Effect effect() { return (Beat::drop() || Beat::bassDrop()) && force_ < 0 ? RAVE : cur; }
 void force(int e) { force_ = e; }
 }  // namespace Lights

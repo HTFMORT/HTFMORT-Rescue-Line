@@ -3,7 +3,7 @@
   "servos": [
     {
       "id": "shoulder",
-      "ch": 0,
+      "ch": 1,
       "name": "Shoulder",
       "note": "DS32xx 40 kg",
       "min": 0,

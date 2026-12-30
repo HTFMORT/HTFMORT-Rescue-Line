@@ -29,9 +29,11 @@ One camera does the whole job. There are no reflectance sensors under the robot.
 | Red strip across the line | Stops, end of the run |
 | Silver strip | Starts the evacuation zone program (first version) |
 
-## The way without encoders
+## The way driven
 
-The program does not use motor encoders, so distance has to come from somewhere else. It looks at how the edges on the floor move from one picture to the next. If the floor shows nothing, it estimates the way from motor power and battery voltage, corrected by what it measured before.
+The encoder of the left track measures how far the robot drives, the gyro how much it turns. The right encoder of our robot is dead, so its track is worked out from those two. If the encoder fails too, the program looks at how the edges on the floor move from one picture to the next, and as a last way it estimates from motor power and battery voltage.
+
+The robot also remembers the line it came along, so it doesn't drive back when it loses the line.
 
 ## Every run is recorded
 

@@ -110,7 +110,7 @@ class Collector:
         if why:
             return False, why
         if mode in ("approach", "collect") and not c.get("pickup"):
-            return False, "teach the pickup spot first (Arm & collect card)"
+            return False, "teach the pickup spot first (Rescue > Arm)"
         if mode == "collect":
             if not rl[1]:
                 return False, "servo relay is off: press ARM first"
@@ -246,6 +246,8 @@ class Collector:
             cur = sv[ch] if ch < len(sv) else -1
             travel = max(travel, 0.8 if cur is None or cur < 0 else abs(deg - cur) / 240)
             if not await self._req(f"SERVO {ch} {int(deg)}"):
+                if ((self.p.last_tel or {}).get("sg") or {}).get("st"):
+                    raise Failed("the servo protection has relaxed the servos: see Workshop > Servos")
                 raise Failed(f"servo {sid} (CH{ch}) did not answer")
         if wait:
             await asyncio.sleep(travel + 0.15)

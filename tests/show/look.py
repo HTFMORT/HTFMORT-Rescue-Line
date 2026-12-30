@@ -1,6 +1,6 @@
 # every scene for itself, with a word card: look.py <out.png>
 import sys, base64, numpy as np
-sys.path.insert(0, r"/path/to/repo\pi"); sys.dont_write_bytecode = True
+sys.path.insert(0, r"<robot folder>\pi"); sys.dont_write_bytecode = True
 import beats, wave; from PIL import Image, ImageDraw, ImageFont; from core import Core
 w = wave.open("mat/song.wav"); d = beats.analyse(np.frombuffer(w.readframes(w.getnframes()), "<i2")); d["dance"] = 9; d["palette"] = 0
 print(d["meta"], d["beats"][:6])

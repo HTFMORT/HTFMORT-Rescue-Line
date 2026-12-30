@@ -1,7 +1,7 @@
 // ============================================================================
 //  HTFMORT touch screen (LVGL 9)   320 x 240      same style as the web page
 //  Top: battery, Pi CPU, STM32 temperature, ARM, STOP (always there).
-//  Left: Robot, Line, Monitor, Rescue, Arcade, Tools. Made to watch and understand the robot:
+//  Left: Robot, Line, Monitor, Calibrate, Arcade, Tools. Made to watch and understand the robot:
 //  driving and tuning are on the web page.
 //  The robot's face (face.cpp) covers all this during a run, after 30 s without a touch, while it dances,
 //  while a song plays and after a jackpot. Three quick taps get back here.
@@ -14,15 +14,18 @@
 #include "config.h"
 #include "display.h"
 #include "face.h"
+#include "guard.h"
 #include "imu.h"
 #include "leds.h"
 #include "motors.h"
+#include "poses.h"
 #include "power.h"
 #include "servos.h"
 #include "show.h"
 #include "stage.h"
 #include "turn.h"
 #include "ui_art.h"
+#include "servomap.h"
 #include "ui_config.h"
 extern "C" {
 #include "src/libs/tjpgd/tjpgd.h"
@@ -38,9 +41,9 @@ static inline lv_color_t col(uint32_t c) { return lv_color_hex(c); }
 
 // --------------------------------------------------------------- geometry ---
 static const int HUD_H = 32, RAIL_W = 44, PAGE_W = TFT_W - RAIL_W, PAGE_H = TFT_H - HUD_H;
-enum Page { P_ROBOT, P_LINE, P_MON, P_RESCUE, P_ARCADE, P_SHOP, P_COUNT };
-static const lv_image_dsc_t *PAGE_ICON[P_COUNT] = {&ico_robot, &ico_line, &ico_monitor, &ico_rescue, &ico_arcade, &ico_shop};
-static const char *PAGE_NAME[P_COUNT] = {"Robot", "Line", "Monitor", "Rescue", "Arcade", "Tools"};
+enum Page { P_ROBOT, P_LINE, P_MON, P_CAL, P_ARCADE, P_SHOP, P_COUNT };
+static const lv_image_dsc_t *PAGE_ICON[P_COUNT] = {&ico_robot, &ico_line, &ico_monitor, &ico_cal, &ico_arcade, &ico_shop};
+static const char *PAGE_NAME[P_COUNT] = {"Robot", "Line", "Monitor", "Calibrate", "Arcade", "Tools"};
 
 // ------------------------------------------------------------------- state ---
 static lv_display_t *disp;
@@ -68,8 +71,7 @@ static uint32_t piAt = 0, lnAt = 0;
 static int ln[10];                              // on, time x10, mm, tilt x10, green, corners, turns, gaps, lost, obstacles
 static bool piFresh() { return piAt && millis() - piAt < 4000; }
 
-static const uint8_t SV_CH[4] = {SV_SHOULDER_CH, SV_CLAW_L_CH, SV_CLAW_R_CH, SV_CAM_TILT_CH};
-static const char *SV_NAME[4] = {"Shoulder", "Claw L", "Claw R", "Cam tilt"};
+static const char *SV_NAME[4] = {"Shoulder", "Claw L", "Claw R", "Cam tilt"};      // in the order of servomap.h
 
 // Event log: what happened and when (minutes:seconds since the start), newest first
 struct Ev { uint32_t s, c; char t[54]; };
@@ -437,6 +439,7 @@ static void buildRail(lv_obj_t *scr) {
     lv_image_set_src(ic, PAGE_ICON[i]);
     lv_obj_align(ic, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_t *l = text(b, PAGE_NAME[i], &cp10, MU);
+    if (i == P_CAL) lv_obj_set_style_text_letter_space(l, -1, 0);   // the longest name, else its ends are cut off
     lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_add_event_cb(b, [](lv_event_t *e) { Show::click(); showPage((Page)(intptr_t)lv_event_get_user_data(e)); },
                         LV_EVENT_CLICKED, (void *)(intptr_t)i);
@@ -452,7 +455,7 @@ static lv_obj_t *newPage() {
 
 // Tabs inside a page
 struct Tabs { lv_obj_t *btn[4], *pane[4]; int n, cur; };
-static Tabs tMon, tRescue, tArcade, tShop;
+static Tabs tMon, tArcade, tShop;
 static void pickTab(Tabs &t, int k) {
   t.cur = k;
   for (int i = 0; i < t.n; i++) {
@@ -469,7 +472,7 @@ static void buildTabs(lv_obj_t *p, Tabs &t, const char *a, const char *b, const 
     t.btn[i] = button(p, N[i], 2 + i * (w + 3), 2, w, 24, P1, MU, &cp12, [](lv_event_t *e) {
       Show::click();
       lv_obj_t *b = (lv_obj_t *)lv_event_get_target(e);
-      for (Tabs *t : {&tMon, &tRescue, &tArcade, &tShop})
+      for (Tabs *t : {&tMon, &tArcade, &tShop})
         for (int i = 0; i < t->n; i++) if (t->btn[i] == b) pickTab(*t, i);
     });
     lv_obj_set_style_border_color(t.btn[i], col(RED), 0);
@@ -480,13 +483,13 @@ static void buildTabs(lv_obj_t *p, Tabs &t, const char *a, const char *b, const 
 }
 
 // ================================================= PICTURES (one buffer) ==
-// Only one page is on screen at a time, so the 3D robot, the floor map and the camera share this buffer.
-static const int CAM_W = 192, CAM_H = 144, MAP_W = 140, MAP_H = 197;
-static uint16_t camBuf[CAM_W * CAM_H] __attribute__((aligned(4)));      // 55 KB; the map needs 140 x 197
-static lv_obj_t *cvRobot, *cvMap, *cvCam;
+// Only one page is on screen at a time, so the 3D robot, the floor map and the picture of the Calibrate page share this buffer.
+static const int CAM_W = 192, CAM_H = 144, MAP_W = 140, MAP_H = 197, CAL_H = 119;
+static uint16_t camBuf[CAM_W * CAM_H] __attribute__((aligned(4)));      // 55 KB: the video of a song show is 192 x 144, the map 140 x 197
+static lv_obj_t *cvRobot, *cvMap, *cvCal;
 static uint8_t jpg[24 * 1024];
 static uint32_t jpgLen = 0, jpgWant = 0, lastFrameAt = 0, frames = 0, fpsT = 0;
-static int frameId = -1, nextPart = 0, partsTotal = 0, imgW = CAM_W, imgMaxH = CAM_H, mapRows = 119;
+static int frameId = -1, nextPart = 0, partsTotal = 0, imgMaxH = MAP_H, mapRows = 119;
 static bool jpgReady = false;
 static uint8_t jwork[12 * 1024] __attribute__((aligned(4)));
 static char visState[24] = "", visColor[16] = "", visMsg[64] = "";
@@ -581,7 +584,7 @@ void onImagePart(char *s) {
   }
   nextPart++;
   if (nextPart == partsTotal) {
-    if (jpgLen == jpgWant && (page == P_RESCUE || page == P_LINE)) jpgReady = true;
+    if (jpgLen == jpgWant && (page == P_CAL || page == P_LINE)) jpgReady = true;
     frameId = -1;
   }
 }
@@ -659,8 +662,8 @@ static int jOut(JDEC *, void *bitmap, JRECT *r) {
   const uint8_t *src = (const uint8_t *)bitmap;
   for (int y = r->top; y <= r->bottom; y++) {
     for (int x = r->left; x <= r->right; x++, src += 3) {
-      if (x < imgW && y < imgMaxH)
-        camBuf[y * imgW + x] = ((src[2] & 0xF8) << 8) | ((src[1] & 0xFC) << 3) | (src[0] >> 3);   // B,G,R in
+      if (x < MAP_W && y < imgMaxH)
+        camBuf[y * MAP_W + x] = ((src[2] & 0xF8) << 8) | ((src[1] & 0xFC) << 3) | (src[0] >> 3);   // B,G,R in
     }
   }
   return 1;
@@ -671,13 +674,13 @@ static void decodeFrame() {
   JDEC jd;
   JSrc s = {jpg, jpgLen, 0};
   if (jd_prepare(&jd, jIn, jwork, sizeof(jwork), &s) != JDR_OK) return;
+  if (jd.width != MAP_W) return;                          // an older Pi program sends the camera bigger
   bool map = page == P_LINE;
-  if (map != (jd.width == MAP_W)) return;                 // a picture asked for the page before this one
-  imgW = map ? MAP_W : CAM_W;
-  imgMaxH = map ? MAP_H : CAM_H;
+  imgMaxH = map ? MAP_H : CAL_H;
+  if (!map && jd.height < CAL_H) memset(camBuf + jd.height * MAP_W, 0, (CAL_H - jd.height) * MAP_W * 2);      // below a camera picture: black
   if (jd_decomp(&jd, jOut, 0) != JDR_OK) return;
   if (map) { mapRows = constrain((int)jd.height, 16, 150); drawMapRobot(false); }
-  lv_obj_invalidate(map ? cvMap : cvCam);
+  lv_obj_invalidate(map ? cvMap : cvCal);
   lastFrameAt = millis();
   frames++;
   if (millis() - fpsT >= 2000) {
@@ -1123,87 +1126,197 @@ static void watch() {
   }
 }
 
-// ================================================================== RESCUE ==
-static lv_obj_t *lblCamWait, *lblBalls, *lblNear, *lblCState, *svBar[4], *svValue[4];
+// =============================================================== CALIBRATE ==
+// The same as the page Calibrate on the web page: the Raspberry Pi measures and saves, the screen asks for it and shows what came out.
+// First tap on a button: what to put in front of the robot. Second tap: measure. (One tap by accident must not change saved values.)
+enum Cal { C_BLACK, C_GREEN, C_RED, C_SILVER, C_CAMERA, C_TILT, C_COUNT };
+static const char *const CAL_KEY[C_COUNT] = {"black", "green", "red", "silver", "camera", "tilt"};
+static const char *const CAL_N[C_COUNT] = {"Black", "Green", "Red", "Silver", "Camera", "Tilt and height"};
+static const uint32_t CAL_C[C_CAMERA + 1] = {0xC98CFF, 0x4CFF5C, 0xFF4A5E, 0xD8DDE3, CY};      // as on the web page: black is violet in the map
+static const char *const CAL_HINT[C_COUNT] = {
+    "Any piece of line, 6 cm or more, and mostly floor around it.",
+    "One or more green squares in front of the robot.",
+    "The red strip in front of the robot. No carpet, no red mat edge in view.",
+    "Robot straight in front of the silver strip, 5 to 15 cm away. Black first.",
+    "Robot centred on a straight line, pointing along it. If armed, the camera first goes to its line position.",
+    "Only floor in view is enough. Turn and side offset stay."};
+static lv_obj_t *calRow[C_CAMERA + 1], *calDot[C_CAMERA + 1], *calWhen[C_CAMERA + 1], *calUndo[C_CAMERA + 1], *calTilt, *calBentB, *calWait, *calBox, *calHead, *calText, *calTag, *calRule;
+static int calLen = -1, calLenTo = 0, calPick = -1, calBusy = -1, calSee[4], calKind = -1, calOf = 0;      // calKind: last answer 0 not calibrated, 1 saved, 2 saved with a warning, 3 undone
+static uint32_t calPickAt = 0, calBusyAt = 0, calAt = 0, calKindAt = 0, calOpen = 0;
+static bool calCamera = false, calBent = true;
+static struct { int8_t st, undo; char t[22]; } calK[C_CAMERA + 1];                // state 0 never, 1 fine, 2 changed by hand since, 3 undone
+static char calMsg[230] = "";
 
-static void poseCb(lv_event_t *e) {
-  Show::click();
-  if (!Power::servoPowered()) say("No servo power: press ARM", 0xA3142E);
-  switch ((int)(intptr_t)lv_event_get_user_data(e)) {
-    case 0: Servos::setAngle(SV_CH[1], CLAW_L_OPEN_DEG); Servos::setAngle(SV_CH[2], CLAW_R_OPEN_DEG); break;
-    case 1: Servos::setAngle(SV_CH[1], CLAW_L_CLOSED_DEG); Servos::setAngle(SV_CH[2], CLAW_R_CLOSED_DEG); break;
-    case 2: Servos::setAngle(SV_CH[0], SHOULDER_UP_DEG); break;
-    case 3: Servos::setAngle(SV_CH[0], SHOULDER_DOWN_DEG); break;
-    case 4: Servos::relaxAll(); break;
+void onCal(char *s) {
+  char *e, what = *s++;
+  if (what == 'S') {                                      // "CL S <refuse bent lines> <black> <green> <red> <silver> <length of the line in mm, -1 = none> <up to: 0, 1 crossing, 2 its end, 3 it goes on>": seen in the picture now
+    int v[7];
+    int n = nums(s, v, 7);
+    if (n < 5) return;
+    calBent = v[0];
+    calLen = n == 7 && v[5] >= 0 && v[5] < 10000 ? v[5] : -1;
+    calLenTo = calLen >= 0 && v[6] >= 1 && v[6] <= 3 ? v[6] : 0;
+    memcpy(calSee, v + 1, sizeof calSee);
+    calAt = millis() | 1;
+  } else if (what == 'K') {                               // "CL K <0..4> <state> <can undo> <when>"
+    int i = strtol(s, &e, 10), st = strtol(e, &e, 10), u = strtol(e, &e, 10);
+    while (*e == ' ') e++;
+    if (i < 0 || i > C_CAMERA) return;
+    calK[i].st = st;
+    calK[i].undo = u;
+    strlcpy(calK[i].t, e, sizeof calK[i].t);
+  } else if (what == 'R') {                               // "CL R <0..5> <kind> <text>": what came out
+    int i = strtol(s, &e, 10), k = strtol(e, &e, 10);
+    while (*e == ' ') e++;
+    if (i < 0 || i >= C_COUNT || k < 0 || k > 3) return;
+    if (calKindAt && calOf == i && millis() - calKindAt < 1500 && !strncmp(calMsg, e, 40)) { calBusy = -1; return; }     // the Pi says it twice, in case a line gets lost
+    calOf = i;
+    calKind = k;
+    calKindAt = millis();
+    calBusy = -1;
+    strlcpy(calMsg, e, sizeof calMsg);
+    if (char *q = strstr(calMsg, " Now: ")) *q = '\n';      // the values on their own line
+    logEv(k ? k == 2 ? AM : OK : AM, "%s: %s", CAL_N[i], k == 0 ? "not calibrated" : k == 3 ? "values swapped" : "calibrated");
   }
 }
+static bool calReady() {                                  // is there somebody who can measure?
+  char st[20];
+  Show::click();
+  if (calBusy >= 0) return false;
+  if (!Comms::piAlive()) { say("No Raspberry Pi: it does the measuring", 0xA3142E); return false; }
+  if (runActive(st, sizeof st)) { say("Stop the run first", 0xA3142E); return false; }
+  return true;
+}
+static void calTap(lv_event_t *e) {
+  int i = (int)(intptr_t)lv_event_get_user_data(e);
+  if (!calReady()) return;
+  if (calPick != i) { calPick = i; calPickAt = millis(); calKind = -1; return; }
+  if (millis() - calPickAt < 400) return;                 // the same tap, flickering
+  char b[48];
+  snprintf(b, sizeof b, "{\"ui\":\"cal\",\"do\":\"%s\"}", CAL_KEY[i]);
+  Comms::event(b);
+  calPick = -1;
+  calBusy = i;
+  calBusyAt = millis();
+}
+static void calBack(lv_event_t *e) {                      // Undo, and after it Redo
+  int i = (int)(intptr_t)lv_event_get_user_data(e);
+  if (!calReady()) return;
+  char b[48];
+  snprintf(b, sizeof b, "{\"ui\":\"cal\",\"undo\":\"%s\"}", CAL_KEY[i]);
+  Comms::event(b);
+  calPick = -1;
+}
 
-static void buildRescue() {
-  lv_obj_t *p = pages[P_RESCUE] = newPage();
-  buildTabs(p, tRescue, "Balls", "Arm");
-  lv_obj_t *a = tRescue.pane[0];
-  lv_obj_t *f = box(a, 2, 0, CAM_W + 2, CAM_H + 2, 0x000000);
+static void buildCal() {
+  lv_obj_t *p = pages[P_CAL] = newPage();
+  lv_obj_t *f = box(p, 2, 3, MAP_W + 4, CAL_H + 2, 0x000000);
   lv_obj_set_style_border_color(f, col(EDGE), 0);
   lv_obj_set_style_border_width(f, 1, 0);
-  cvCam = picture(f, 0, 0, CAM_W, CAM_H);
-  for (int i = 0; i < 4; i++) {                           // corner marks, like on the web page
-    int x = i & 1 ? CAM_W - 18 : 4, y = i & 2 ? CAM_H - 6 : 4;
-    box(f, x, y, 14, 2, CY);
-    box(f, i & 1 ? CAM_W - 6 : 4, i & 2 ? CAM_H - 18 : 4, 2, 14, CY);
-  }
-  lblCamWait = text(f, "Waiting for the camera", &cp12, TX);
-  lv_obj_center(lblCamWait);
-  lblCState = text(a, "", &cp12, TX, 4, 148);
-  lv_obj_set_size(lblCState, 192, 30);
-  lv_label_set_long_mode(lblCState, LV_LABEL_LONG_DOT);
-  lv_obj_t *r = plate(a, 200, 0, 74, 92);
-  lv_obj_align(text(r, "balls", &cp10, MU), LV_ALIGN_TOP_MID, 0, 3);
-  lblBalls = text(r, "-", &cp26, AM);
-  lv_obj_align(lblBalls, LV_ALIGN_TOP_MID, 0, 12);
-  lblNear = text(r, "", &cp10, TX, 2, 46);
-  lv_obj_set_width(lblNear, 68);
-  lv_obj_set_style_text_align(lblNear, LV_TEXT_ALIGN_CENTER, 0);
-  button(a, "GET", 200, 96, 74, 40, AM, INK, &cp18, [](lv_event_t *) { Show::click(); Comms::event("{\"ui\":\"collect\"}"); });
-  button(a, "ABORT", 200, 140, 74, 36, RED, 0xFFFFFF, &cp14, [](lv_event_t *) {
+  lv_obj_add_flag(f, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(f, [](lv_event_t *) {               // the map or the camera
     Show::click();
-    Motors::stop();
-    Comms::event("{\"ui\":\"abort\"}");
-  });
-
-  lv_obj_t *b = tRescue.pane[1];
-  for (int i = 0; i < 4; i++) {
-    lv_obj_t *row = plate(b, 2, i * 28, 272, 26, P1, P3, 6);
-    text(row, SV_NAME[i], &cp12, TX, 10, 4);
-    svBar[i] = hp(row, 78, 9, 140, 8, i == 3 ? CY : RED);           // read only: 0..180 degrees
-    svValue[i] = textR(row, &cp12, CY, 226, 4, 40);
+    calCamera = !calCamera;
+    camKeepAlive = 0;
+    lastFrameAt = 0;
+    if (!Face::on()) memset(camBuf, 0, sizeof camBuf);
+    lv_obj_invalidate(cvCal);
+  }, LV_EVENT_CLICKED, nullptr);
+  cvCal = picture(f, 1, 0, MAP_W, CAL_H);
+  calTag = text(f, "", &cp10, TX, 1, 1);
+  lv_obj_set_style_bg_color(calTag, col(BG), 0);
+  lv_obj_set_style_bg_opa(calTag, LV_OPA_60, 0);
+  lv_obj_set_style_pad_hor(calTag, 4, 0);
+  calRule = text(f, "", &cp10, TX, 1, CAL_H - 14);
+  lv_obj_set_style_bg_color(calRule, col(BG), 0);
+  lv_obj_set_style_bg_opa(calRule, LV_OPA_60, 0);
+  lv_obj_set_style_pad_hor(calRule, 4, 0);
+  calWait = text(f, "Waiting for\nthe camera", &cp12, TX);
+  lv_obj_set_style_text_align(calWait, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_center(calWait);
+  calBox = plate(p, 2, 127, MAP_W + 4, 78, DARK, P3);
+  lv_obj_add_flag(calBox, LV_OBJ_FLAG_CLICKABLE);         // read: away with it
+  lv_obj_add_event_cb(calBox, [](lv_event_t *) { calKind = -1; calPick = -1; }, LV_EVENT_CLICKED, nullptr);
+  calHead = text(calBox, "", &cp12, AM, 9, 2);
+  calText = text(calBox, "", &cp10, TX, 7, 18);
+  lv_obj_set_width(calText, MAP_W - 10);
+  for (int i = 0; i <= C_CAMERA; i++) {
+    int y = 3 + i * 34;
+    lv_obj_t *b = calRow[i] = button(p, CAL_N[i], 150, y, 92, 31, P2, TX, &cp12, calTap, (void *)(intptr_t)i);
+    lv_obj_align(lv_obj_get_child(b, 0), LV_ALIGN_TOP_LEFT, 21, 1);
+    calDot[i] = box(b, 7, 6, 9, 9, DARK);
+    lv_obj_set_style_radius(calDot[i], 5, 0);
+    lv_obj_set_style_border_color(calDot[i], col(CAL_C[i]), 0);
+    lv_obj_set_style_border_width(calDot[i], 1, 0);
+    hide(calDot[i], i == C_CAMERA);
+    calWhen[i] = text(b, "", &cp10, MU, 7, 16);
+    calUndo[i] = button(p, "Undo", 244, y, 30, 31, P3, TX, &cp10, calBack, (void *)(intptr_t)i);
+    hide(calUndo[i], true);
   }
-  static const char *Q[5] = {"Claw open", "Claw close", "Arm up", "Arm down", "Relax all"};
-  for (int i = 0; i < 5; i++)
-    button(b, Q[i], 2 + (i % 3) * 91, 114 + (i / 3) * 33, 89, 30, i < 4 ? P3 : 0x2A2A30, TX, &cp12, poseCb, (void *)(intptr_t)i);
+  lv_obj_align(lv_obj_get_child(calRow[C_CAMERA], 0), LV_ALIGN_TOP_LEFT, 7, 1);
+  calTilt = button(p, "Only tilt\nand height", 150, 173, 61, 32, P2, TX, &cp10, calTap, (void *)(intptr_t)C_TILT);
+  calBentB = button(p, "Refuse\nbent lines", 213, 173, 61, 32, P3, TX, &cp10, [](lv_event_t *) {
+    if (!calReady()) return;
+    Comms::event(calBent ? "{\"ui\":\"cal\",\"bent\":0}" : "{\"ui\":\"cal\",\"bent\":1}");
+  });
 }
 
-static void updateRescue() {
-  if (tRescue.cur == 1) {
-    for (int i = 0; i < 4; i++) {
-      int a = Servos::angle(SV_CH[i]);
-      if (a < 0) { put(svValue[i], "off"); setHp(svBar[i], 0, DIM); }
-      else { putf(svValue[i], "%d\xC2\xB0", a); setHp(svBar[i], a * 100 / 180, i == 3 ? CY : RED); }
-    }
-    return;
+// The text under the picture: as high as it needs, over the picture if it is long
+static void calSay(uint32_t c, const char *head, const char *t) {
+  static uint32_t was = 0;
+  if (was != c) { was = c; lv_obj_set_style_text_color(calHead, col(c), 0); }
+  if (!strcmp(lv_label_get_text(calHead), head) && !strcmp(lv_label_get_text(calText), t)) return;
+  lv_label_set_text(calHead, head);
+  lv_label_set_text(calText, t);
+  lv_obj_update_layout(calText);
+  int h = constrain((int)lv_obj_get_height(calText) + 23, 78, 202);
+  lv_obj_set_pos(calBox, 2, 205 - h);
+  lv_obj_set_height(calBox, h);
+  lv_obj_set_y(calRule, min(CAL_H - 14, 205 - h - 17));      // stays above it
+}
+static void updateCal() {
+  bool pi = Comms::piAlive(), here = calAt && millis() - calAt < 4000;
+  if (calPick >= 0 && millis() - calPickAt > 60000) calPick = -1;
+  if (calKind >= 0 && millis() - calKindAt > 40000) calKind = -1;
+  if (calBusy >= 0 && millis() - calBusyAt > 20000) { calOf = calBusy; calBusy = -1; calKind = 0; calKindAt = millis(); strcpy(calMsg, "The Raspberry Pi did not answer."); }
+  if (calBusy >= 0) calSay(AM, CAL_N[calBusy], "Measuring...\nKeep the robot still.");
+  else if (calPick >= 0) {
+    char b[160];
+    snprintf(b, sizeof b, "%s\nThen tap it again.", CAL_HINT[calPick]);
+    calSay(CY, CAL_N[calPick], b);
+  } else if (calKind >= 0) {
+    static const char *const H[4] = {"Not calibrated", "%s: saved", "%s: saved, but", "%s: swapped"};
+    char h[32];
+    snprintf(h, sizeof h, H[calKind], CAL_N[calOf]);
+    calSay(calKind == 1 || calKind == 3 ? OK : calKind == 2 ? AM : 0xFF8A9A, h, calMsg);
+  } else if (!pi) calSay(MU, "No Raspberry Pi", "It measures and keeps the values. This page works when it has started.");
+  else if (!here && millis() - calOpen > 4000) calSay(AM, "Older Pi program", "Run update_pi.bat on the laptop, then this page works.");
+  else calSay(TX, "On a new field", "Black, green and red, in the light of the run. The camera can stay from home.");
+
+  hide(calWait, live());
+  hide(calTag, !live());
+  put(calTag, live() ? calCamera ? "camera   (tap: map)" : "map   (tap: camera)" : "");
+  static const char *const TO[4] = {"", " to the crossing", " to its end", " in view"};
+  char ru[40] = "";
+  if (here && live() && calLen >= 0) snprintf(ru, sizeof ru, "%d.%d cm%s", calLen / 10, calLen % 10, TO[calLenTo]);
+  put(calRule, ru);
+  hide(calRule, !*ru);
+  static int8_t look[C_COUNT + 1] = {-1, -1, -1, -1, -1, -1, -1};
+  for (int i = 0; i < C_COUNT; i++) {
+    int8_t l = calBusy == i ? 2 : calPick == i ? 1 : 0;
+    if (look[i] == l) continue;
+    look[i] = l;
+    setBtn(i == C_TILT ? calTilt : calRow[i], l == 2 ? TEAL : l ? AM : P2, l == 2 ? 0xD8FFFA : l ? INK : TX);
   }
-  hide(lblCamWait, live());
-  if (visAt && millis() - visAt < 3000) {
-    putf(lblBalls, "%d", max(visBalls, 0));
-    if (visNear >= 0) putf(lblNear, "nearest\n%s\n%d cm", visColor, visNear);
-    else put(lblNear, "nothing\nin view");
-    if (*visMsg) putf(lblCState, "%s: %s", visState, visMsg);
-    else put(lblCState, "GET picks up the nearest ball");
-  } else {
-    put(lblBalls, "-");
-    put(lblNear, Comms::piAlive() ? "camera\noff?" : "no Pi");
-    put(lblCState, "");
+  if (look[C_COUNT] != calBent) { look[C_COUNT] = calBent; setBtn(calBentB, calBent ? TEAL : P3, calBent ? 0xD8FFFA : TX); }
+  for (int i = 0; i <= C_CAMERA; i++) {
+    if (i < C_CAMERA) lv_obj_set_style_bg_color(calDot[i], col(here && live() && calSee[i] ? CAL_C[i] : DARK), 0);
+    put(calWhen[i], calBusy == i ? "measuring" : calPick == i ? "tap: measure" : !here ? "" : calK[i].t);
+    lv_obj_set_style_text_color(calWhen[i], col(calBusy == i ? 0xD8FFFA : calPick == i ? INK : calK[i].st == 1 ? OK : calK[i].st == 2 ? AM : MU), 0);
+    hide(calUndo[i], !here || !calK[i].undo);
+    put(lv_obj_get_child(calUndo[i], 0), calK[i].st == 3 ? "Redo" : "Undo");
   }
-  keepCam("{\"ui\":\"cam\",\"on\":1,\"view\":\"balls\"}");
+  keepCam(calCamera ? "{\"ui\":\"cam\",\"on\":1,\"view\":\"cal\",\"pic\":1}" : "{\"ui\":\"cam\",\"on\":1,\"view\":\"cal\",\"pic\":0}");
 }
 
 // ================================================================== ARCADE ==
@@ -1211,7 +1324,7 @@ static const int REEL_W = 58, REEL_H = 76, SYMS = 6, CYCLES = 7, BULBS = 13;
 static const char *SYM[SYMS] = {"7", LV_SYMBOL_BELL, LV_SYMBOL_CHARGE, LV_SYMBOL_AUDIO, LV_SYMBOL_EYE_OPEN, "$"};
 static const uint32_t SYM_C[SYMS] = {0xE0162F, 0xD99A00, 0xE07800, 0x8B3FE0, 0x0098B8, 0x16994F};
 static lv_obj_t *reelWin[3], *reelLbl[3][2], *lblResult, *lever, *lblSpinInfo, *bulb[BULBS], *cab;
-static lv_obj_t *moodBtn[Show::MOOD_COUNT], *btnMusic, *btnDance, *lblSong;
+static lv_obj_t *btnMusic, *btnDance;
 static int reelPos[3] = {0, 1, 0}, reelTarget[3], reelsDone = 0;
 static bool slotBusy = false;
 static uint32_t slotResultAt = 0, winSeen = 0;
@@ -1235,6 +1348,9 @@ static void confetti() {
   }
 }
 
+static void won(bool mega, bool here);                      // below, with the Music tab
+static void loseSong();
+static void pulled();
 static void showResult() {
   bool win = reelTarget[0] == reelTarget[1] && reelTarget[1] == reelTarget[2];
   bool two = !win && (reelTarget[0] == reelTarget[1] || reelTarget[1] == reelTarget[2] || reelTarget[0] == reelTarget[2]);
@@ -1246,8 +1362,7 @@ static void showResult() {
     uint8_t spins = S.spins + (mega ? 1 : 0);
     Show::jackpot(spins, S.spinPower);
     winSeen = Show::wins();
-    Face::jackpot(mega);
-    if (faceIdleMs()) { faceAt = millis() + 1700; faceBack = true; }      // first the reels, then the face
+    won(mega, true);
     if (spins && !Power::motorPowered()) lv_label_set_text(lblSpinInfo, "ARM me to see the 360s!");
     lv_anim_t a;                                          // pulsing result and cabinet
     lv_anim_init(&a);
@@ -1264,7 +1379,7 @@ static void showResult() {
   } else {
     lv_label_set_text(lblResult, two ? "So close!" : "Try again");
     lv_obj_set_style_text_color(lblResult, col(two ? AM : MU), 0);
-    Show::lose();
+    loseSong();
   }
   slotBusy = false;
   slotResultAt = millis();
@@ -1301,6 +1416,7 @@ static void reelDone(lv_anim_t *a) {
 static void spinReels() {
   if (slotBusy || Show::spinning()) return;
   slotBusy = true;
+  pulled();
   reelsDone = 0;
   lv_label_set_text(lblResult, "");
   lv_label_set_text(lblSpinInfo, "Good luck!");
@@ -1328,13 +1444,15 @@ static void spinReels() {
   }
 }
 
-static const uint32_t MOOD_C[Show::MOOD_COUNT] = {0x8B7BFF, 0xFF5F9E, 0x3FE6D4, 0xFF8A3D, 0x4FB2FF, 0xFF7FC0, 0x54E08A, 0x6F8BFF, 0xFFB81F};
+static const int SETS = 6;                                  // every setting() slider with the value it shows
+static struct { lv_obj_t *s; uint8_t *v; } sets[SETS];
+static int setN = 0;
 
-static lv_obj_t *setting(lv_obj_t *p, int y, const char *name, int lo, int hi, uint8_t *target, const char *unit, uint32_t c) {
-  lv_obj_t *row = plate(p, 2, y, 272, 30, P1, P3, 6);
-  text(row, name, &cp12, TX, 10, 6);
-  lv_obj_t *s = slider(row, 104, 10, 112, lo, hi, *target, c, nullptr, nullptr);
-  lv_obj_t *v = textR(row, &cp12, CY, 222, 6, 44);
+static lv_obj_t *setting(lv_obj_t *p, int y, const char *name, int lo, int hi, uint8_t *target, const char *unit, uint32_t c, int h = 30) {
+  lv_obj_t *row = plate(p, 2, y, 272, h, P1, P3, 6);
+  text(row, name, &cp12, TX, 10, h / 2 - 9);
+  lv_obj_t *s = slider(row, 104, h / 2 - 5, 112, lo, hi, *target, c, nullptr, nullptr);
+  lv_obj_t *v = textR(row, &cp12, CY, 222, h / 2 - 9, 44);
   lv_label_set_text_fmt(v, "%d%s", *target, unit);
   lv_obj_set_user_data(s, v);
   lv_obj_set_user_data(v, (void *)unit);
@@ -1346,12 +1464,29 @@ static lv_obj_t *setting(lv_obj_t *p, int y, const char *name, int lo, int hi, u
     if (t == &Display::settings().backlight) Display::setBacklight(*t);
     markSettings();
   }, LV_EVENT_VALUE_CHANGED, target);
+  if (setN < SETS) sets[setN++] = {s, target};
   return row;
+}
+// A value can change somewhere else too (on the web page): the slider goes along, except under his finger
+static void followSettings() {
+  for (int i = 0; i < setN; i++) {
+    lv_obj_t *s = sets[i].s, *v = (lv_obj_t *)lv_obj_get_user_data(s);
+    if (lv_obj_has_state(s, LV_STATE_PRESSED) || lv_slider_get_value(s) == *sets[i].v) continue;
+    lv_slider_set_value(s, *sets[i].v, LV_ANIM_OFF);
+    lv_label_set_text_fmt(v, "%d%s", *sets[i].v, (const char *)lv_obj_get_user_data(v));
+  }
+}
+void setSlot(int win, int spins, int power) {               // from the web page: one slot machine, one set of values
+  Display::Settings &S = Display::settings();
+  uint8_t w = constrain(win, 0, 100), n = constrain(spins, 0, 5), p = constrain(power, 30, 90);
+  if (S.winChance == w && S.spins == n && S.spinPower == p) return;
+  S.winChance = w; S.spins = n; S.spinPower = p;
+  markSettings();
 }
 
 // ---- Music: the songs on the Raspberry Pi, played on the robot's speaker. The Pi sends its list and what plays, the
 // screen only sends wishes back ({"ui":"mus",...}): there is one player, the same one as on the web page.
-static const int SONGS = 96, ROWS = 3;
+static const int SONGS = 96, ROWS = 3, SHOWS = 32, SROWS = 5;
 struct SongName { int8_t own; char t[42]; };         // own: 1 = one of his own songs, 0 = a built-in tune, -1 = not here yet
 static SongName songs[SONGS];
 static int songN = 0, songGot = 0, songRev = -1, songRevNew = -1, songNow = -1, songTop = 0;
@@ -1359,6 +1494,17 @@ static int muState = 0, muPos = 0, muLen = 0, muVol = 0, muFlags = 0;
 static uint32_t muAt = 0, muPosAt = 0, muTouched = 0;
 static char muTitle[48] = "";
 static bool muNew = true;
+static uint8_t shows[SHOWS];                         // the song shows: number of the song * 2, + 1 = with a video
+static int showN = 0, showTop = 0, showTap = -1;     // showTap: started here, the face shows it at once
+static bool showsKnown = false;
+static uint32_t showTapAt = 0;
+static struct { int sel = 0, want = -1; bool film = false, wantFilm = false, sent = false; uint32_t at = 0; char t[42] = ""; } jack[2];      // music of the slot machine: 0 = win, 1 = lose; film: that song with its video
+static uint32_t jackAsked = 0, jackAt = 0;           // when the Pi was asked to play it; when to ask it (0 = nothing planned)
+static int jackWhich = 0;
+static bool jackLate = false;                        // it didn't answer in time, the buzzer plays
+static int filmNow = 0;                              // the video of the slot machine that the Pi plays now: 1 = win, 2 = lose
+static bool filmOn = false;                          // it is on the screen
+static struct { bool on, mega, here; uint32_t at; } winLater;     // a win with a video: its face comes only if the video doesn't
 static lv_obj_t *lblMu, *lblMuTime, *barMu, *eqMu, *btnMuPlay, *btnMuLeds, *sldMu, *lblMuVol, *rowMu[ROWS], *btnMuUp, *btnMuDn, *lblMuNone;
 int musicRev() { return songRev; }                  // for the telemetry: the Pi sends the list when this isn't its own number
 static bool muFresh() { return muAt && (int32_t)(millis() - muAt) < 4000; }
@@ -1389,13 +1535,35 @@ void onMusic(char *s) {
     strlcpy(songs[i].t, e, sizeof songs[i].t);
     if (songGot == songN) songRev = rev;            // complete
     muNew = true;
+  } else if (what == 'V') {                         // "MU V <list number> <n> <song number * 2 + 1 with a video> ...": the song shows, those with a video first
+    int rev = strtol(s, &e, 10), n = constrain((int)strtol(e, &e, 10), 0, SHOWS), k = 0;
+    uint8_t v[SHOWS];
+    for (; k < n; k++) { char *q = e; long x = strtol(q, &e, 10); if (e == q || x < 0 || x >= SONGS * 2) break; v[k] = x; }
+    if (rev != songRev || k < n) return;            // the list of songs is on its way, or a damaged line: it comes again
+    showsKnown = true;
+    if (showN == n && !memcmp(shows, v, n)) return;
+    showN = n;
+    memcpy(shows, v, n);
+    muNew = true;
+  } else if (what == 'X') {                         // "MU X <win: with its video> <lose: with its video> <this one plays now: 1 = win, 2 = lose>", before J and L
+    jack[0].film = strtol(s, &e, 10);
+    jack[1].film = strtol(e, &e, 10);
+    filmNow = strtol(e, &e, 10);
+  } else if (what == 'J' || what == 'L') {          // "MU J <0 Tetris | own song number + 1 | -1 a song that is not in the list> <title>": win song. MU L: lose song, 0 = funeral march
+    int k = strtol(s, &e, 10);
+    while (*e == ' ') e++;
+    auto &j = jack[what == 'L'];
+    if (j.want >= 0 && (k != j.want || j.film != j.wantFilm) && millis() - j.at < 4000) return;                        // he has just chosen another one here
+    j.want = -1;
+    j.sel = k;
+    strlcpy(j.t, e, sizeof j.t);
   }
 }
-static void muSend(const char *what, int v = -1) {
+static void muSend(const char *what, int v = -1, bool film = false) {
   char b[72];
   int k = snprintf(b, sizeof b, "{\"ui\":\"mus\",\"do\":\"%s\"", what);
   if (v >= 0) k += snprintf(b + k, sizeof b - k, ",\"v\":%d,\"r\":%d", v, songRevNew);
-  snprintf(b + k, sizeof b - k, "}");
+  snprintf(b + k, sizeof b - k, film ? ",\"f\":1}" : "}");
   Comms::event(b);
   muTouched = millis() | 1;
 }
@@ -1407,6 +1575,102 @@ static void muPage(int d) {
   muTouched = millis() | 1;
   muNew = true;
 }
+// ---- The music of the slot machine: Tetris and the funeral march on the buzzer, or his songs, which the Pi plays on the speaker,
+// ---- alone or with the video of their show, which comes on this screen
+static int ownSongs() { int n = 0; while (n < songN && songs[n].own == 1) n++; return n; }      // they come first in the list
+static bool jackReady(int w) { return jack[w].sel > 0 && muFresh() && muFlags & 2; }              // can the Pi play it now?
+static bool jackPlays(int w) { return jack[w].sel > 0 && muFresh() && muState && songNow == jack[w].sel - 1; }
+static void askPi(int w, uint32_t later = 0) {      // later: a video covers the reels, so first he sees what they show
+  jackWhich = w;
+  jackAt = later ? (millis() + later) | 1 : 0;
+  jackLate = false;
+  if (later) return;
+  jackAsked = millis() | 1;
+  Comms::event(w ? "{\"ui\":\"lose\"}" : "{\"ui\":\"win\"}");
+}
+static void winFace(bool mega, bool here, uint32_t in) {
+  Face::jackpot(mega);
+  if (faceIdleMs() && !Face::on()) { faceAt = millis() + in; faceBack = here; }
+}
+static void won(bool mega, bool here) {             // somebody has just won, here or on the web page
+  bool film = jackReady(0) && jack[0].film;
+  Show::setWinOnSpeaker(jackReady(0));
+  jackAsked = 0;
+  if (jackReady(0)) askPi(0, film && here ? 1200 : 0);
+  winLater = {film, mega, here, millis() + (here ? 3700 : 2500)};
+  if (!film) winFace(mega, here, here ? 1700 : 1);  // first the reels, then the face
+}
+static void loseSong() {                            // lost here
+  if (Show::partyOn() && *Show::nowPlaying()) return;                                         // the buzzer still celebrates the last win
+  if (jackReady(1) && (!muState || jackPlays(0) || jackPlays(1))) askPi(1, jack[1].film ? 800 : 0);      // music he has started himself goes on
+  else if (!Beat::live()) Show::lose();
+}
+static void pulled() {                              // the lever: the lose song and the video of the last pull are over
+  if (jackPlays(1) || filmNow) muSend("stop");
+  if (jackWhich == 1 || jackAt) jackAsked = 0;
+  jackAt = 0;
+  jackLate = winLater.on = false;
+}
+static void planWin() {
+  Show::setWinOnSpeaker(jackReady(0));              // what Show does at a win
+  if (jackAt && (int32_t)(millis() - jackAt) >= 0) askPi(jackWhich);
+  if (jackAsked && muState == 1 && jackPlays(jackWhich)) jackAsked = 0;      // it plays (it can be a very short one)
+  if (jackAsked && (int32_t)(millis() - jackAsked) > 2500) {   // the song didn't start: the buzzer after all
+    jackAsked = 0;
+    jackLate = !muFresh() || muState != 1;
+    if (jackLate) { if (jackWhich) Show::lose(); else Show::winTetris(); }
+  }
+  if (winLater.on && (int32_t)(millis() - winLater.at) >= 0) { winLater.on = false; winFace(winLater.mega, winLater.here, 1); }      // and no video
+  if (jackLate && muState == 1 && jackPlays(jackWhich)) {
+    jackLate = false;
+    Show::songCame();
+  }
+  for (auto &j : jack) {
+    if (j.want >= 0 && !j.sent && millis() - j.at > 700) {       // the last arrow was a moment ago: tell the Pi
+      muSend(&j == jack ? "win" : "lose", j.want, j.wantFilm);
+      j.sent = true;
+    }
+    if (j.want >= 0 && millis() - j.at > 6000) j.want = -1;      // no answer
+  }
+}
+static void jackStep(int w, int d) {
+  auto &j = jack[w];
+  Show::click();
+  int n = ownSongs() + 1, k = j.want >= 0 ? j.want : max(j.sel, 0), all = n;               // the tune, his songs, then the songs with a video
+  bool film = j.want >= 0 ? j.wantFilm : j.film;
+  uint8_t v[SHOWS];
+  for (int i = 0; showsKnown && i < showN; i++) {
+    if (!(shows[i] & 1) || shows[i] / 2 >= n - 1) continue;
+    if (film && shows[i] / 2 == k - 1) { k = all; film = false; }
+    v[all++ - n] = shows[i] / 2 + 1;
+  }
+  if (!muFresh() || songGot < songN) { say(Comms::piAlive() ? "The list is on its way..." : "Songs need the Raspberry Pi", 0x8A5B00); return; }
+  if (n < 2) { say("Add songs on the web page first", 0x8A5B00); return; }
+  k = (k + d + all) % all;
+  j.wantFilm = k >= n;
+  j.want = k < n ? k : v[k - n];
+  j.at = millis();
+  j.sent = false;
+  strlcpy(j.t, j.want ? songs[j.want - 1].t : "", sizeof j.t);
+}
+
+static void jackArrow(lv_obj_t *p, const char *t, int x, int y, int w, int d) {   // tap = one song, hold = keeps going
+  static lv_event_cb_t cb = [](lv_event_t *e) { int v = (int)(intptr_t)lv_event_get_user_data(e); jackStep(v >> 1, v & 1 ? 1 : -1); };
+  void *v = (void *)(intptr_t)(w * 2 + (d > 0));
+  lv_obj_t *b = button(p, t, x, y, 44, 26, P3, TX, &cp14, cb, v, BG, LV_EVENT_SHORT_CLICKED);
+  lv_obj_add_event_cb(b, cb, LV_EVENT_LONG_PRESSED_REPEAT, v);
+}
+static lv_obj_t *lblJack[2];
+static void jackRow(lv_obj_t *p, int y, int w) {     // < the win song or the lose song >
+  jackArrow(p, LV_SYMBOL_LEFT, 2, y, w, -1);
+  lv_obj_t *r = plate(p, 48, y, 180, 26, P1, P3, 6);
+  text(r, w ? "Lose" : "Win", &cp12, MU, 10, 4);
+  lblJack[w] = text(r, "", &cp14, CY, 42, 3);
+  lv_obj_set_size(lblJack[w], 132, 18);
+  lv_label_set_long_mode(lblJack[w], LV_LABEL_LONG_DOT);
+  jackArrow(p, LV_SYMBOL_RIGHT, 230, y, w, 1);
+}
+
 static void eqCb(lv_event_t *e) {                   // what the song does now, 8 bands
   lv_area_t a, r;
   lv_obj_get_coords((lv_obj_t *)lv_event_get_target(e), &a);
@@ -1504,7 +1768,77 @@ static void updateMusic() {
   hide(btnMuDn, !list || songN <= ROWS);
 }
 
-static lv_obj_t *lblWinSong;
+// ---- Party: the song shows he made on the web page (lyrics, pictures, video). They are on the Raspberry Pi: it plays the song
+// on the speaker and sends the show, the screen has only the list.
+static lv_obj_t *rowSh[SROWS], *btnShUp, *btnShDn, *lblShNone, *btnShLeds, *lblShNow;
+static void partyPage(int d) {
+  int last = showN > 0 ? (showN - 1) / SROWS * SROWS : 0;
+  showTop += d * SROWS;
+  if (showTop > last) showTop = 0;
+  if (showTop < 0) showTop = last;
+  Show::click();
+}
+static void buildParty(lv_obj_t *b) {
+  for (int i = 0; i < SROWS; i++) {
+    rowSh[i] = button(b, "", 2, i * 28, 230, 26, P1, TX, &cp14, [](lv_event_t *e) {
+      int k = showTop + (int)(intptr_t)lv_event_get_user_data(e);
+      if (k >= showN || shows[k] / 2 >= songN) return;
+      Show::click();
+      int j = shows[k] / 2;
+      if (muState && songNow == j) { showTap = -1; muSend("stop"); return; }          // tapped again: stop
+      if (!(muFlags & 2)) { say("No speaker found: a show needs the song", 0xA3142E); return; }
+      if (Show::partyOn()) Show::stopParty();
+      showTap = j;
+      showTapAt = millis();
+      muSend("song", j);
+    }, (void *)(intptr_t)i);
+    lv_obj_t *l = lv_obj_get_child(rowSh[i], 0);
+    lv_obj_set_size(l, 212, 18);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_LEFT, 0);
+  }
+  btnShUp = button(b, LV_SYMBOL_UP, 236, 0, 38, 68, P3, TX, &cp14, [](lv_event_t *) { partyPage(-1); });
+  btnShDn = button(b, LV_SYMBOL_DOWN, 236, 70, 38, 68, P3, TX, &cp14, [](lv_event_t *) { partyPage(1); });
+  lblShNone = text(b, "", &cp14, MU, 10, 30);
+  lv_obj_set_width(lblShNone, 256);
+  btnShLeds = button(b, "LEDs", 2, 142, 92, 34, P3, TX, &cp14, [](lv_event_t *) { muSend("leds", !(muFlags & 1)); });
+  lblShNow = text(b, "", &cp14, CY, 97, 150);
+  lv_obj_set_width(lblShNow, 84);
+  lv_obj_set_style_text_align(lblShNow, LV_TEXT_ALIGN_CENTER, 0);
+  button(b, LV_SYMBOL_STOP " Stop", 184, 142, 90, 34, RED, 0xFFFFFF, &cp14, [](lv_event_t *) {
+    Show::click();
+    showTap = -1;
+    if (Show::partyOn()) Show::stopParty();                 // lights started from the web page
+    if (muFresh() && muState) muSend("stop");
+  });
+}
+static void updateParty() {
+  bool here = muFresh(), list = here && showsKnown && showN > 0 && songRev >= 0;
+  hide(lblShNone, list);
+  if (!list) put(lblShNone, !here ? Comms::piAlive() ? "Run update_pi.bat on the laptop,\nthen the video shows are here." : "The video shows are on the\nRaspberry Pi. They are here when\nit has started."
+                            : showsKnown && songRev >= 0 ? "No show yet. Make one on the\nweb page: Music > Song show" : "The list is on its way...");
+  if (showTop >= showN) showTop = 0;
+  static int8_t was[SROWS] = {-1, -1, -1, -1, -1};
+  for (int i = 0; i < SROWS; i++) {
+    int k = showTop + i;
+    bool there = list && k < showN && shows[k] / 2 < songN;
+    hide(rowSh[i], !there);
+    if (!there) continue;
+    int j = shows[k] / 2;
+    int8_t on = muState && songNow == j ? 2 : showTap == j ? 1 : 0;
+    if (was[i] != on) { was[i] = on; setBtn(rowSh[i], on == 2 ? 0x0F3F3C : on ? P3 : P1, on == 2 ? 0xBFFAF2 : TX); }
+    putf(lv_obj_get_child(rowSh[i], 0), "%s  %s", shows[k] & 1 ? LV_SYMBOL_VIDEO : LV_SYMBOL_AUDIO, songs[j].t);
+  }
+  hide(btnShUp, !list || showN <= SROWS);
+  hide(btnShDn, !list || showN <= SROWS);
+  bool leds = here && muFlags & 1;
+  setBtn(btnShLeds, leds ? TEAL : P3, leds ? 0xD8FFFA : TX);
+  put(lv_obj_get_child(btnShLeds, 0), leds ? "LEDs on" : "LEDs");
+  int pos = min(muPos + (muState == 1 ? (int)(millis() - muPosAt) / 1000 : 0), muLen);
+  if (here && muState) putf(lblShNow, "%d:%02d / %d:%02d", pos / 60, pos % 60, muLen / 60, muLen % 60);
+  else put(lblShNow, showTap >= 0 ? "starting..." : "");
+}
+
 static void buildArcade() {
   lv_obj_t *p = pages[P_ARCADE] = newPage();
   buildTabs(p, tArcade, "Slot", "Party", "Jackpot", "Music");
@@ -1563,40 +1897,31 @@ static void buildArcade() {
   lv_obj_set_width(lblSpinInfo, 218);
   lv_obj_set_style_text_align(lblSpinInfo, LV_TEXT_ALIGN_CENTER, 0);
   button(a, "SPIN", 2, 141, 180, 36, AM, INK, &cp18, [](lv_event_t *) { spinReels(); });
-  button(a, "End party", 186, 141, 88, 36, P3, TX, &cp14, [](lv_event_t *) { Show::stopSpin(); Show::stopParty(); Motors::stop(); });
+  button(a, "End party", 186, 141, 88, 36, P3, TX, &cp14, [](lv_event_t *) {
+    Show::stopSpin();
+    Show::stopParty();
+    Motors::stop();
+    if (jackPlays(0) || jackPlays(1)) muSend("stop");      // the songs of the slot machine
+  });
 
-  // ---- party
-  lv_obj_t *b = tArcade.pane[1];
-  for (int i = 0; i < Show::MOOD_COUNT; i++) {
-    moodBtn[i] = button(b, Show::moodName((Show::Mood)i), 2 + (i % 3) * 91, (i / 3) * 35, 89, 32, P2, MOOD_C[i], &cp14, [](lv_event_t *e) {
-      Show::Mood m = (Show::Mood)(intptr_t)lv_event_get_user_data(e);
-      if (Show::partyOn() && Show::mood() == m) Show::stopParty();
-      else Show::setMood(m);
-    }, (void *)(intptr_t)i);
-  }
-  lv_obj_t *s = button(b, "", 2, 107, 272, 30, P1, CY, &cp14, [](lv_event_t *) { Show::click(); Show::nextSong(); });
-  lblSong = lv_obj_get_child(s, 0);
-  btnMusic = button(b, "Music", 2, 142, 72, 34, P3, TX, &cp14, [](lv_event_t *) {
+  buildParty(tArcade.pane[1]);
+
+  // ---- jackpot settings: the same values as on the web page (SLOT in comms.cpp)
+  lv_obj_t *c = tArcade.pane[2];
+  Display::Settings &S = Display::settings();
+  setting(c, 0, "Win chance", 0, 100, &S.winChance, "%", AM, 26);
+  setting(c, 28, "360s on a win", 0, 5, &S.spins, "x", AM, 26);
+  setting(c, 56, "Spin power", 30, 90, &S.spinPower, "%", RED, 26);
+  jackRow(c, 84, 0);
+  jackRow(c, 112, 1);
+  btnMusic = button(c, "Buzzer", 2, 140, 134, 24, P3, TX, &cp12, [](lv_event_t *) {
     bool on = !Show::music();
     Show::setMusic(on);
     Display::settings().music = on;
     markSettings();
   });
-  btnDance = button(b, "Dance", 78, 142, 72, 34, P3, TX, &cp14, [](lv_event_t *) { Show::setDance(!Show::dance()); });
-  button(b, LV_SYMBOL_STOP " End party", 154, 142, 120, 34, RED, 0xFFFFFF, &cp14, [](lv_event_t *) { Show::stopParty(); });
-
-  // ---- jackpot settings
-  lv_obj_t *c = tArcade.pane[2];
-  Display::Settings &S = Display::settings();
-  setting(c, 0, "Win chance", 5, 100, &S.winChance, "%", AM);
-  setting(c, 33, "360s on a win", 0, 5, &S.spins, "x", AM);
-  setting(c, 66, "Spin power", 30, 90, &S.spinPower, "%", RED);
-  lv_obj_t *w = button(c, "", 2, 101, 272, 32, P1, CY, &cp14, [](lv_event_t *) {
-    Show::click();
-    Show::setJackpotSong(Show::jackpotSong() + 1 >= Show::songCount() ? 0 : Show::jackpotSong() + 1);
-  });
-  lblWinSong = lv_obj_get_child(w, 0);
-  text(c, "Three 7s give one 360 extra.\nThe robot spins only when it is armed.", &cp12, MU, 6, 140);
+  btnDance = button(c, "Claws dance", 140, 140, 134, 24, P3, TX, &cp12, [](lv_event_t *) { Show::click(); Show::setDance(!Show::dance()); });
+  text(c, "Three 7s: one 360 more. It spins only when armed.", &cp10, MU, 6, 166);
 }
 
 static void updateArcade() {
@@ -1613,29 +1938,92 @@ static void updateArcade() {
     }
     return;
   }
-  for (int i = 0; i < Show::MOOD_COUNT; i++) {
-    bool on = Show::partyOn() && Show::mood() == i;
-    static int8_t was[Show::MOOD_COUNT];
-    if (was[i] != on + 1) { was[i] = on + 1; setBtn(moodBtn[i], on ? MOOD_C[i] : P2, on ? DARK : MOOD_C[i]); }
+  if (tArcade.cur == 1) { updateParty(); return; }
+  for (int i = 0; i < 2; i++) {
+    int k = jack[i].want >= 0 ? jack[i].want : jack[i].sel;
+    bool can = !k || (muFresh() && muFlags & 2);
+    bool film = k && can && (jack[i].want >= 0 ? jack[i].wantFilm : jack[i].film);
+    putf(lblJack[i], "%s%s", !k || !can ? "" : film ? LV_SYMBOL_VIDEO "  " : LV_SYMBOL_AUDIO "  ", !can ? muFresh() ? i ? "no speaker: march" : "no speaker: Tetris" : i ? "no Pi: march" : "no Pi: Tetris" :
+                    !k ? i ? "Funeral march" : "Tetris" : *jack[i].t ? jack[i].t : "a song that is gone");
+    lv_obj_set_style_text_color(lblJack[i], col(can ? CY : AM), 0);
   }
-  const char *np = Show::nowPlaying();
-  if (Show::song() >= 0) putf(lblSong, LV_SYMBOL_AUDIO "  %s  " LV_SYMBOL_RIGHT, Show::songName(Show::song()));
-  else if (Show::partyOn() && *np) putf(lblSong, LV_SYMBOL_AUDIO "  auto: %s  " LV_SYMBOL_RIGHT, np);
-  else put(lblSong, LV_SYMBOL_AUDIO "  Song: auto  " LV_SYMBOL_RIGHT);
-  putf(lblWinSong, LV_SYMBOL_AUDIO "  Win song: %s  " LV_SYMBOL_RIGHT, Show::songName(Show::jackpotSong()));
   setBtn(btnMusic, Show::music() ? TEAL : P3, Show::music() ? 0xD8FFFA : TX);
   setBtn(btnDance, Show::dance() ? TEAL : P3, Show::dance() ? 0xD8FFFA : TX);
 }
 
 // ================================================================ WORKSHOP ==
-static lv_obj_t *btnFace, *lblStm, *lblPiV, *lblNets, *ledBtn[Leds::MODE_COUNT], *sledDot[6], *sledTxt[6], *lblBri;
+static lv_obj_t *btnFace, *lblStm, *lblPiV, *lblNets, *ledBtn[Leds::MODE_COUNT], *sledDot[6], *sledTxt[6], *lblBri, *sldBri, *barPress, *lblPress, *markPress;
 static const char *LED_NAME[Leds::MODE_COUNT] = {"off", "solid", "breathe", "rainbow", "chase", "police", "scanner",
                                                  "confetti", "strobe", "fire", "ocean", "heart", "disco", "sparkle"};
 static const uint32_t SWATCH[8] = {0xFF0000, 0xFF5000, 0xFFD000, 0x00FF40, 0x00C8FF, 0x2040FF, 0xC000FF, 0xFFFFFF};
 
+// ---- Arm: where the servos are, and the positions he has saved on the web page (poses.h)
+static lv_obj_t *svBar[4], *svValue[4], *lblPose;
+static void poseCb(lv_event_t *e) {
+  int k = (int)(intptr_t)lv_event_get_user_data(e);
+  Show::click();
+  if (!Power::servoPowered()) say("No servo power: press ARM", 0xA3142E);
+  else if (Guard::tripped()) say("Relaxed by the servo protection", 0xA3142E);
+  if (k == 4) { Servos::relaxAll(); return; }
+  if (!ServoMap::state()) { say("Servo channels unknown", 0xA3142E); return; }
+  auto go = [](uint8_t servo, uint8_t pose) { Servos::setAngle(ServoMap::ch(servo), Poses::deg(pose)); };
+  if (k < 2) {
+    go(ServoMap::CLAW_L, k ? Poses::CLAW_L_CLOSED : Poses::CLAW_L_OPEN);
+    go(ServoMap::CLAW_R, k ? Poses::CLAW_R_CLOSED : Poses::CLAW_R_OPEN);
+  } else go(ServoMap::SHOULDER, k == 2 ? Poses::ARM_UP : Poses::ARM_DOWN);
+}
+static void buildArm(lv_obj_t *b) {
+  for (int i = 0; i < 4; i++) {
+    lv_obj_t *row = plate(b, 2, i * 28, 272, 26, P1, P3, 6);
+    text(row, SV_NAME[i], &cp12, TX, 10, 4);
+    svBar[i] = hp(row, 78, 9, 140, 8, i == 3 ? CY : RED);           // read only: 0..180 degrees
+    svValue[i] = textR(row, &cp12, CY, 226, 4, 40);
+  }
+  static const char *Q[5] = {"Claw open", "Claw close", "Arm up", "Arm down", "Relax all"};
+  for (int i = 0; i < 5; i++)
+    button(b, Q[i], 2 + (i % 3) * 91, 114 + (i / 3) * 33, 89, 30, i < 4 ? P3 : 0x2A2A30, TX, &cp12, poseCb, (void *)(intptr_t)i);
+  lblPose = text(b, "", &cp10, MU, 188, 149);
+  lv_obj_set_width(lblPose, 86);
+}
+static void updateArm() {
+  for (int i = 0; i < 4; i++) {
+    int a = Servos::angle(ServoMap::ch(i));
+    if (a < 0) { put(svValue[i], "off"); setHp(svBar[i], 0, DIM); }
+    else { putf(svValue[i], "%d\xC2\xB0", a); setHp(svBar[i], a * 100 / 180, i == 3 ? CY : RED); }
+  }
+  int n = 0;
+  for (int i = 0; i < Poses::CAM_LINE; i++) n += Poses::saved(i);
+  put(lblPose, n == Poses::CAM_LINE ? "positions as on\nthe web page" : n ? "some positions\nnot saved yet" : "start values: save\non the web page");
+}
+
+// ---- Screen > Touch pressure: a lighter touch than this doesn't count. Taken over when he lets go, and never higher than his own
+// finger has just pressed, or the screen would not react to it any more. (Way back if it ever should: TOUCHMIN 300 in the console.)
+static uint8_t pressWant = 0;                       // / 10
+static int pressPeak = 0;
+void setTouchMin(int z) {
+  pressWant = Display::settings().pad[2] = constrain(z, 100, 2000) / 10;
+  markSettings();
+}
+static void pressCb(lv_event_t *e) {
+  lv_event_code_t c = lv_event_get_code(e);
+  if (c == LV_EVENT_PRESSED) pressPeak = 0;
+  if (c == LV_EVENT_PRESSED || c == LV_EVENT_PRESSING) pressPeak = max(pressPeak, Display::pressure());
+  if (c != LV_EVENT_RELEASED && c != LV_EVENT_PRESS_LOST) return;
+  int top = constrain(pressPeak * 3 / 4, 100, 2000);
+  if (pressWant * 10 > top) say("Not higher: press harder and try again", 0x8A5B00);
+  setTouchMin(min(pressWant * 10, top));
+}
+static void updatePress() {
+  int z = Display::pressure();
+  setHp(barPress, z / 20, z >= Display::touchMin() ? CY : DIM);
+  lv_obj_set_x(markPress, 46 + pressWant * 170 / 200);
+  putf(lblPress, "%d", z);
+}
+
 static void buildShop() {
   lv_obj_t *p = pages[P_SHOP] = newPage();
-  buildTabs(p, tShop, "Status", "Lights", "Screen");
+  buildTabs(p, tShop, "Status", "Lights", "Screen", "Arm");
+  buildArm(tShop.pane[3]);
   lv_obj_t *a = tShop.pane[0];
   lv_obj_t *l = plate(a, 2, 0, 135, 124), *r = plate(a, 139, 0, 135, 124);
   text(l, "STM32", &cp14, TX, 10, 3);
@@ -1666,7 +2054,7 @@ static void buildShop() {
       if (Leds::mode() == Leds::OFF || Leds::mode() == Leds::RAINBOW) Leds::setMode(Leds::SOLID);
     }, (void *)(intptr_t)i);
   text(b, "Brightness", &cp12, TX, 6, 107);
-  slider(b, 82, 111, 142, 0, 255, Leds::brightness(), AM, [](lv_event_t *e) { Leds::setBrightness(lv_slider_get_value((lv_obj_t *)lv_event_get_target(e))); }, nullptr);
+  sldBri = slider(b, 82, 111, 142, 0, 255, Leds::brightness(), AM, [](lv_event_t *e) { Leds::setBrightness(lv_slider_get_value((lv_obj_t *)lv_event_get_target(e))); }, nullptr);
   lblBri = textR(b, &cp12, CY, 232, 107, 40);
   static const char *SL[6] = {"RUN", "PI", "LINE", "VICT", "ERR", "BAT"};
   for (int i = 0; i < 6; i++) {                            // status LEDs: tap = auto, on, off
@@ -1688,15 +2076,23 @@ static void buildShop() {
   lv_obj_t *c = tShop.pane[2];
   Display::Settings &S = Display::settings();
   setting(c, 0, "Brightness", 10, 255, &S.backlight, "", AM);
-  button(c, "Turn the screen 180\xC2\xB0", 2, 35, 272, 36, P3, TX, &cp14, [](lv_event_t *) {
+  pressWant = Display::touchMin() / 10;
+  lv_obj_t *t = setting(c, 33, "Touch pressure", 10, 200, &pressWant, "0", CY);
+  lv_obj_add_event_cb(lv_obj_get_child(t, 1), pressCb, LV_EVENT_ALL, nullptr);
+  t = plate(c, 2, 66, 272, 22, P1, P3, 6);          // the finger now, with a mark where it begins to count
+  text(t, "now", &cp10, MU, 11, 3);
+  barPress = hp(t, 46, 6, 170, 8, CY);
+  markPress = box(t, 46, 3, 2, 14, AM);
+  lblPress = textR(t, &cp12, CY, 222, 1, 44);
+  button(c, "Turn it 180\xC2\xB0", 2, 91, 134, 32, P3, TX, &cp14, [](lv_event_t *) {
     Display::Settings &S = Display::settings();
     S.flip = !S.flip;
     Display::setFlip(S.flip);
     lv_obj_invalidate(lv_screen_active());
     markSettings();
   });
-  button(c, "Calibrate the touch", 2, 75, 272, 36, P3, TX, &cp14, [](lv_event_t *) { calRequest = true; });
-  btnFace = button(c, "", 2, 115, 178, 34, P3, TX, &cp14, [](lv_event_t *) {       // when the face comes by itself
+  button(c, "Calibrate touch", 140, 91, 134, 32, P3, TX, &cp14, [](lv_event_t *) { calRequest = true; });
+  btnFace = button(c, "", 2, 126, 178, 32, P3, TX, &cp14, [](lv_event_t *) {       // when the face comes by itself
     static const uint8_t V[] = {2, 6, 12, 24, 60, 255};       // x 5 s
     uint8_t &v = Display::settings().pad[1], k = 0, now = v ? v : 6;
     Show::click();
@@ -1704,9 +2100,9 @@ static void buildShop() {
     v = V[(k + 1) % sizeof(V)];
     markSettings();
   });
-  button(c, "Show it", 184, 115, 90, 34, TEAL, 0xD8FFFA, &cp14, [](lv_event_t *) { Show::click(); faceAt = millis() + 250; });
-  text(c, "Face: tap it 3 times to get back here", &cp10, MU, 6, 152);
-  text(c, "HTFMORT screen 2.7", &cp10, MU, 6, 165);
+  button(c, "Show it", 184, 126, 90, 32, TEAL, 0xD8FFFA, &cp14, [](lv_event_t *) { Show::click(); faceAt = millis() + 250; });
+  text(c, "Face: tap it 3 times to get back here", &cp10, MU, 6, 162);
+  lv_label_set_text(textR(c, &cp10, MU, 200, 162, 70), "screen 3.1");
 }
 
 static void updateShop() {
@@ -1742,13 +2138,16 @@ static void updateShop() {
       for (int i = 0; i < Leds::MODE_COUNT; i++) setBtn(ledBtn[i], i == was ? CY : P2, i == was ? 0x04201D : TX);
     }
     putf(lblBri, "%d", Leds::brightness());
+    if (!lv_obj_has_state(sldBri, LV_STATE_PRESSED) && lv_slider_get_value(sldBri) != Leds::brightness()) lv_slider_set_value(sldBri, Leds::brightness(), LV_ANIM_OFF);
     static const uint32_t ON[6] = {0x54E08A, 0x4FA3FF, 0xFFD21F, 0xFF5F9E, 0xFF4040, 0xFF8A1F};
     for (int i = 0; i < 6; i++) {
       bool on = Leds::sledBits() >> i & 1;
       lv_obj_set_style_bg_color(sledDot[i], col(on ? ON[i] : DARK), 0);
       put(sledTxt[i], Leds::sledManual(i) ? (on ? "on" : "off") : "auto");
     }
-  } else {
+  } else if (tShop.cur == 3) updateArm();
+  else {
+    updatePress();
     uint32_t s = faceIdleMs() / 1000;
     lv_obj_t *l = lv_obj_get_child(btnFace, 0);
     if (!s) put(l, "Face: never by itself");
@@ -1760,7 +2159,7 @@ static void updateShop() {
 // ============================================================ PAGE SWITCH ==
 static void showPage(Page p) {
   static bool first = true;
-  if ((page == P_RESCUE || page == P_LINE) && p != page) Comms::event("{\"ui\":\"cam\",\"on\":0}");
+  if ((page == P_CAL || page == P_LINE) && p != page) Comms::event("{\"ui\":\"cam\",\"on\":0}");
   bool change = p != page || first;
   for (int i = 0; i < P_COUNT; i++) {
     hide(pages[i], i != p);
@@ -1779,7 +2178,7 @@ static void showPage(Page p) {
   camKeepAlive = 0;
   if (p == P_ROBOT) drawRobot();                          // the pages share the picture buffer
   if (p == P_LINE) { drawMapRobot(true); lv_obj_invalidate(cvMap); }
-  if (p == P_RESCUE && !Face::on()) memset(camBuf, 0, sizeof camBuf);
+  if (p == P_CAL) { calPick = -1; calOpen = millis(); if (!Face::on()) memset(camBuf, 0, sizeof camBuf); lv_obj_invalidate(cvCal); }
   evNew = true;
   if (first) { first = false; return; }
   lv_anim_t a;                                            // the page slides in
@@ -1836,11 +2235,13 @@ static void updateSplash() {
 
 // =================================================================== FACE ==
 // LVGL keeps running below the face (log, charts, timers), it just doesn't draw.
+static bool filmUp = false, filmBack = false;             // no finger on the screen since the video began; the page comes back after it
+static uint32_t filmSeen = 0, filmSong = 0;
 static void faceShow() {
   faceAt = 0;
   if (Face::on() || calibrating) return;
   if (splash) { lv_obj_delete(splash); splash = nullptr; }
-  if (page == P_RESCUE || page == P_LINE) Comms::event("{\"ui\":\"cam\",\"on\":0}");
+  if (page == P_CAL || page == P_LINE) Comms::event("{\"ui\":\"cam\",\"on\":0}");
   lv_refr_now(disp);                                      // nothing half drawn may come after the face
   lv_display_enable_invalidation(disp, false);
   jpgReady = false;
@@ -1854,13 +2255,13 @@ static void faceHide() {
   Stage::lend(nullptr, nullptr, 0, nullptr, 0);           // and the page gets its picture back
   if (page == P_ROBOT) drawRobot();
   else if (page == P_LINE) drawMapRobot(true);
-  else if (page == P_RESCUE) memset(camBuf, 0, sizeof camBuf);
+  else if (page == P_CAL) memset(camBuf, 0, sizeof camBuf);
   faceAt = 0;
   faceBack = false;
   swallow = true;
   touchedAt = millis();
   lv_display_enable_invalidation(disp, true);
-  if (page == P_RESCUE || page == P_LINE) { jpgReady = false; lastFrameAt = 0; camKeepAlive = 0; }
+  if (page == P_CAL || page == P_LINE) { jpgReady = false; lastFrameAt = 0; camKeepAlive = 0; }
   evNew = true;
   lv_obj_invalidate(lv_screen_active());
   lv_obj_invalidate(lv_layer_top());
@@ -1884,13 +2285,34 @@ static void oldPi() {
   was = run;
   Face::onPi(b, true);
 }
+// The video of a win or a loss: on the screen as soon as its first picture can come. When it is over, the page that was there comes back.
+static void planFilm() {                                  // every loop
+  char st[20];
+  uint32_t now = millis();
+  bool film = filmNow && muFresh() && muState == 1 && Beat::live() && Stage::draws();
+  if (film) filmSeen = now;
+  if (filmOn) {
+    if (!Face::on() && !faceAt) filmOn = false;           // closed
+    else if (now - filmSeen > 100) { filmOn = false; faceAt = 0; if (filmBack && !runActive(st, sizeof st)) faceHide(); }
+  } else if (film && filmSong != Beat::started() && !splash && !calibrating && !slotBusy) {
+    filmOn = true;
+    filmUp = winLater.on = false;
+    filmSong = Beat::started();
+    filmBack = !Face::on();
+    if (filmBack) faceAt = now | 1;
+  }
+}
+static void closeFilm() {                                 // one tap: the video and its sound stop
+  filmOn = false;
+  muSend("stop");
+  if (filmBack) faceHide();
+}
 static void planFace() {                                  // every 150 ms: is it time for the face?
   oldPi();
   uint32_t now = millis(), idle = faceIdleMs();
   if (Show::wins() != winSeen) {                          // a jackpot from the web page
     winSeen = Show::wins();
-    Face::jackpot(false);
-    if (idle && !Face::on()) faceAt = now + 1;
+    won(false, false);
   }
   static uint32_t partyAt = 0;                            // dancing: 4 s after the last touch
   static bool partyWas = false;
@@ -1905,30 +2327,39 @@ static void planFace() {                                  // every 150 ms: is it
   faceWas = Face::on();
   if (Face::on()) {
     songSeen = Beat::started();
-    if (faceBack && Face::jackpotOver()) { faceBack = false; faceHide(); }        // the reels are waiting
+    if (faceBack && !filmOn && Face::jackpotOver()) { faceBack = false; faceHide(); }        // the reels are waiting
     if (calRequest) faceHide();
     return;
+  }
+  if (showTap >= 0) {                                     // Arcade > Party: he wants to see it, not to wait
+    if (now - showTapAt > 8000) showTap = -1;
+    else if (Beat::live() && muFresh() && muState == 1 && songNow == showTap && !splash && !calibrating) { showTap = -1; closed = false; songSeen = Beat::started(); faceAt = now + 1; return; }
   }
   if (calibrating || splash || !idle) { touchedAt = calibrating || splash ? now : touchedAt; }
   if (!idle) return;
   uint32_t quiet = now - touchedAt;
   if (!faceAt && quiet > idle && !splash && !calibrating && !slotBusy) faceAt = now + 1;
   if (!faceAt && party && !slotBusy && quiet > 4000 && now - partyAt < 9000) faceAt = now + 1;
-  if (!faceAt && Beat::live() && !closed && songSeen != Beat::started() && !splash && !calibrating && !slotBusy && quiet > 6000) faceAt = now + 1;
+  if (!faceAt && Beat::live() && !closed && songSeen != Beat::started() && !splash && !calibrating && !slotBusy && quiet > 6000 &&
+      !(page == P_ARCADE && tArcade.cur == 0 && jackPlays(1))) faceAt = now + 1;      // the lose song: the lever stays in reach
 }
 
 // =============================================================== PERIODIC ==
+static void updateGuard();                                // servo protection, below
 static void periodic(lv_timer_t *) {
   updateSplash();
   updateHud();
   updateRun();
   watch();
+  updateGuard();
+  planWin();
   planFace();
+  followSettings();
   if (!Face::on()) switch (page) {
     case P_ROBOT: updateRobot(); break;
     case P_LINE: updateLine(); break;
     case P_MON: updateMon(); break;
-    case P_RESCUE: updateRescue(); break;
+    case P_CAL: updateCal(); break;
     case P_ARCADE: updateArcade(); break;
     case P_SHOP: updateShop(); break;
     default: break;
@@ -1942,6 +2373,59 @@ static void periodic(lv_timer_t *) {
   }
   if (toastAt && millis() - toastAt > 1900) { toastAt = 0; hide(toast, true); }
   if (banner && bannerAt && millis() - bannerAt > 1300) { bannerAt = 0; banAnim(62, 2, true); banner = nullptr; }
+}
+
+// ======================================================== SERVO PROTECTION ==
+// All servos were relaxed (guard.cpp): says why, and stays until somebody has read it. STOP and ARM stay free.
+static lv_obj_t *gdBox = nullptr;
+static void updateGuard() {
+  static uint32_t seen = 0;
+  static bool cutSeen = false, blindSeen = false;
+  char a[16], b[16], st[20];
+  if (Guard::blind() != blindSeen) {
+    blindSeen = !blindSeen;
+    if (blindSeen) logEv(RED, "Servo current unknown: no protection");
+    else logEv(OK, "Servo current is measured again");
+  }
+  static uint32_t motSeen = 0;                              // too much current of the motors: they are off until ARM
+  if (motSeen != Guard::motorTrips()) {
+    motSeen = Guard::motorTrips();
+    char m[60];
+    fmtA(a, sizeof a, Guard::motorTripMa());
+    fmtA(b, sizeof b, Guard::motorTripLimit());
+    snprintf(m, sizeof m, "%s for 1 s, the limit is %s. ARM = go on", a, b);
+    logEv(RED, "Motors off: %s for 1 s, limit %s", a, b);
+    if (runActive(st, sizeof st)) Face::oops("Motors off: too much current");
+    else { faceHide(); showBanner("MOTORS OFF", m, 0xB3122F); }
+  }
+  if (gdBox && (!Guard::tripped() || cutSeen != Guard::powerCut())) { lv_obj_delete(gdBox); gdBox = nullptr; }
+  if (!Guard::tripped()) { cutSeen = false; return; }
+  bool cut = Guard::powerCut(), run = runActive(st, sizeof st);
+  fmtA(a, sizeof a, Guard::tripMa());
+  fmtA(b, sizeof b, Guard::tripLimit());
+  if (seen != Guard::trips() || cut != cutSeen) {
+    seen = Guard::trips();
+    cutSeen = cut;
+    logEv(RED, cut ? "Servo power cut: still %s when relaxed" : "Servos relaxed: %s for 1 s, limit %s", a, b);
+    if (run) Face::oops(cut ? "Servo power cut!" : "Servos relaxed: too much current");
+  }
+  if (!run) { touchedAt = millis(); if (Face::on() && !calibrating) faceHide(); }      // the face must not cover it
+  if (gdBox || splash || calibrating || Face::on()) return;
+  gdBox = plate(lv_layer_top(), RAIL_W + 8, HUD_H + 14, PAGE_W - 16, 172, P1, RED);
+  lv_obj_set_style_border_width(gdBox, 2, 0);
+  text(gdBox, cut ? "SERVO POWER CUT" : "SERVOS RELAXED", &cp26, 0xFFFFFF, 12, 4);
+  lv_obj_t *l = text(gdBox, "", &cp14, AM, 13, 40);
+  if (cut) putf(l, "Still %s after relaxing", a);
+  else putf(l, "%s for 1 s, the limit is %s", a, b);
+  char w[120] = "";
+  for (int i = 0; i < 4; i++) {
+    int d = Guard::tripAngle(ServoMap::ch(i));
+    if (d >= 0) { size_t k = strlen(w); snprintf(w + k, sizeof w - k, "%s%s %d\xC2\xB0", k ? ", " : "Were at: ", SV_NAME[i], d); }
+  }
+  l = text(gdBox, w, &cp12, TX, 13, 62);
+  lv_obj_set_size(l, PAGE_W - 42, 32);
+  text(gdBox, cut ? "Check servos and wires, then ARM" : "Look what the arm pushes against first", &cp12, MU, 13, 99);
+  button(gdBox, cut ? "OK, I have read it" : "Servos may move again", 12, 122, PAGE_W - 40, 38, AM, INK, &cp18, [](lv_event_t *) { Show::click(); Guard::reset(); }, nullptr, P1);
 }
 
 // ============================================================ CALIBRATION ==
@@ -1964,7 +2448,7 @@ static void calibrate() {
     int16_t ra_, rb_;
     Display::touchProbe(pen, z, ra_, rb_, seen);
     lv_label_set_text_fmt(diag, "pen %s%s   pressure %d%s   x %d   y %d", pen ? "DOWN" : "up",
-                          seen ? "" : " (never)", z, z >= TOUCH_Z_MIN ? " PRESSED" : "", ra_, rb_);
+                          seen ? "" : " (never)", z, z >= Display::touchMin() ? " PRESSED" : "", ra_, rb_);
   };
   static const int16_t SX[3] = {40, 280, 160}, SY[3] = {40, 120, 200};
   int16_t ra[3], rb[3];
@@ -2037,7 +2521,7 @@ void begin(void (*idle)()) {
   buildRobot();
   buildLine();
   buildMon();
-  buildRescue();
+  buildCal();
   buildArcade();
   buildShop();
   buildRail(scr);
@@ -2080,6 +2564,7 @@ void faceOops(const char *t) { Face::oops(t); }
 void loop() {
   uint32_t now = millis();
   if (calRequest) { faceHide(); calRequest = false; calibrate(); touchedAt = millis(); }
+  planFilm();
   if (faceAt && (int32_t)(now - faceAt) >= 0) faceShow();
   if (Face::on()) {
     static uint32_t touchT = 0;
@@ -2088,7 +2573,8 @@ void loop() {
       touchT = now;
       int16_t x = 0, y = 0;
       bool d = Display::touched(x, y);
-      if (Face::touch(d, x, y)) faceHide();
+      if (filmOn) { if (!d) filmUp = true; else if (filmUp) closeFilm(); }
+      else if (Face::touch(d, x, y)) faceHide();
     }
     Face::loop(dbuf1, sizeof dbuf1);                       // LVGL's drawing memory is free now
   } else if (jpgReady) decodeFrame();

@@ -19,7 +19,7 @@ static bool chk = getenv("CHECK") != nullptr;
 static void frame() {   // 1/30 s
   static double acc = 0; acc += 1000 / 30.0; int ms = (int)acc; acc -= ms;
   for (int i = 0; i < ms; i++) { g_millis++; Beat::update(); auto a = std::chrono::steady_clock::now(); Face::loop(buf, sizeof buf); for (int k = 0; k < 400; k++) Face::loop(buf, sizeof buf); double d = std::chrono::duration<double>(std::chrono::steady_clock::now() - a).count(); cpu += d; worst = max(worst, d); if (chk) check(); }
-  if (out) fwrite(fb, 2, 320 * 240, out); nF++;
+  if (out) fwrite(fb, 2, 320 * 240, out); nF++;  { static bool by = getenv("BYTES") != nullptr; static long bw = 0; static double cw = 0; if (by) { printf("BY %ld %ld %.0f\n", nF, Display::simBytes - bw, (cpu - cw) * 1e6); bw = Display::simBytes; cw = cpu; } }
   static bool stt = getenv("STATE") != nullptr; if (stt && nF % 2 == 0) { char a[80], b[80]; Face::state(a, sizeof a); Face::gymState(b, sizeof b); printf("ST %ld [%s] [%s]\n", nF - 1, a, b); }
 }
 static void run(float s) { for (int i = 0; i < s * 30; i++) frame(); }

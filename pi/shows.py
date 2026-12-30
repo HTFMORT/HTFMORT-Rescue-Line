@@ -646,6 +646,7 @@ class Shows:
 class Show:
     def __init__(self, h, d, bin_):
         self.h, self.d, self.bin = h, d, bin_
+        self._film = None
         self.video = h["video"]
         sh = (h["video"] or {}).get("sharp") if h.get("style") == "sharp" else None
         self.sharp = [int(x) for x in np.concatenate([[0], np.cumsum(sh["sizes"])]) + sh["at"]] if sh else None       # where every JPEG begins
@@ -660,6 +661,12 @@ class Show:
         size = max([c[2] + (c[0] + 3) // 4 * c[1] for c in h["cards"].values()], default=0)
         with open(bin_, "rb") as f:
             self.px = f.read(size)
+
+    def film(self):
+        """The same show with nothing but its video, for a win or a loss at the slot machine. None = it has no video."""
+        if self._film is None and self.video:
+            self._film = self if self.h["look"] == "video" else Show({**self.h, "look": "video"}, self.d, self.bin)
+        return self._film
 
     def cue(self, t):
         return max(0, bisect.bisect_right(self.starts, t) - 1)

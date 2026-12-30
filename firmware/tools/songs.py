@@ -84,7 +84,7 @@ FUNERAL = ("Funeral", 100, "A#5:1 A#5:.75 A#5:.25 A#5:1 C#6:.75 C6:.25 C6:.75 A#
 # which song each party mood plays unless one is picked (index into SONGS, -1 = police siren)
 MOOD_SONG = {"CHILL": "Silent Night", "DISCO": "Tetris", "RAVE": "Mountain King", "FIRE": "Toccata",
              "OCEAN": "Ode to Joy", "LOVE": "Fur Elise", "RAINBOW": "Jingle Bells", "POLICE": None}
-JACKPOT_SONG = "Jingle Bells"
+JACKPOT_SONG = "Tetris"
 
 NAMES = {"C": -9, "D": -7, "E": -5, "F": -4, "G": -2, "A": 0, "B": 2}
 

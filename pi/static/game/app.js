@@ -34,13 +34,13 @@ async function cmd(c, quiet) {
 let robotDance = null;
 function onMsg(m) {
   if (m.type === "reply") { const r = pending.get(m.id); if (r) { pending.delete(m.id); r(m); } return; }
-  if (m.type === "hello") { for (const [ch, a] of Object.entries(m.sv_last || {})) rememberSv(+ch, a); setup(m.config, m.sim); if (m.tel) render(m.tel); if (m.audio) { robotAudio = m.audio; window.onRobotAudio?.(m.audio); } robotDance = m.dance; window.onDance?.(m.dance); if (m.info) showInfo(m.info); boot("page", true); if (m.pi) renderPi(m.pi); camConnect(m.cam); return; }
+  if (m.type === "hello") { moveSvLast(m.config.servos || []); for (const [ch, a] of Object.entries(m.sv_last || {})) rememberSv(+ch, a); setup(m.config, m.sim); if (m.tel) render(m.tel); if (m.audio) { robotAudio = m.audio; window.onRobotAudio?.(m.audio); } winSongs(); robotDance = m.dance; window.onDance?.(m.dance); if (m.info) showInfo(m.info); boot("page", true); if (m.pi) renderPi(m.pi); camConnect(m.cam); return; }
   if (m.type === "pi") { renderPi(m.data); return; }
-  if (m.type === "audio") { robotAudio = m; window.onRobotAudio?.(m); return; }
+  if (m.type === "audio") { robotAudio = m; window.onRobotAudio?.(m); winSongs(); return; }
   if (m.type === "dance") { robotDance = m; window.onDance?.(m); return; }
   if (m.type === "face") { window.RobotFace?.info(m); return; }
   if (m.type === "vision") { renderVision(m); renderLine(m.line); return; }
-  if (m.type === "config") { cfg = m.config; buildArm(); buildTuning(); buildLine(); return; }
+  if (m.type === "config") { cfg = m.config; if (moveSvLast(cfg.servos || [])) buildServos(cfg.servos); buildArm(); buildTuning(); buildLine(); winSongs(); return; }
   if (m.type === "tel") { render(m.data); return; }
   if (m.type === "link") {
     setPill("#pStm", m.stm32 ? "ok" : "bad", m.stm32 ? `STM32 ${m.rtt != null ? m.rtt + " ms" : ""}`.trim() : "STM32 no data");
@@ -209,6 +209,17 @@ function rememberSv(ch, a) {
   svLast[ch] = a;
   try { localStorage.setItem("htf_sv_last", JSON.stringify(svLast)); } catch (e) {}
 }
+/* The last angle belongs to the servo, not to the channel: when a servo moves to another channel it goes along. */
+let svMap = { shoulder: 0, claw_l: 7, claw_r: 4, cam_tilt: 3 };      // the channels before they could be changed on this page
+try { svMap = JSON.parse(localStorage.getItem("htf_sv_map")) || svMap; } catch (e) {}
+function moveSvLast(list) {
+  const mv = list.filter(s => s.id in svMap && svMap[s.id] !== s.ch), old = { ...svLast };
+  for (const s of mv) { delete svLast[svMap[s.id]]; delete svLast[s.ch]; }
+  for (const s of mv) if (old[svMap[s.id]] !== undefined) svLast[s.ch] = old[svMap[s.id]];
+  svMap = Object.fromEntries(list.map(s => [s.id, s.ch]));
+  try { localStorage.setItem("htf_sv_map", JSON.stringify(svMap)); localStorage.setItem("htf_sv_last", JSON.stringify(svLast)); } catch (e) {}
+  return mv.length > 0;
+}
 function svNow(ch) { const a = lastTel?.sv?.[ch]; return a >= 0 ? a : svLast[ch]; }
 
 /* ---------------- servos ---------------- */
@@ -238,7 +249,39 @@ function buildServos(list) {
   for (let i = 0; i < 16; i++) sel.add(new Option("CH" + i, i));
   sel.value = list.length < 16 ? list.length : 0;
   showAnyCh();
+  buildChannels(list); buildLimits(list);
 }
+/* ---- which servo is on which channel: chosen here, kept in the STM32 (servomap.cpp) ---- */
+function buildChannels(list) {
+  const box = $("#chRows"); box.innerHTML = "";
+  for (const s of list) {
+    const l = document.createElement("label"), sel = document.createElement("select");
+    for (let i = 0; i < 16; i++) sel.add(new Option("CH" + i, i));
+    sel.value = s.ch; sel.dataset.id = s.id; sel.onchange = renderChannels;
+    l.append(s.name, sel); box.append(l);
+  }
+  renderChannels();
+}
+function renderChannels() {
+  const sels = [...document.querySelectorAll("#chRows select")], t = lastTel, sc = t?.sc, n = {};
+  for (const s of sels) (n[s.value] ||= []).push(s);
+  let twice = null, dirty = false;
+  for (const s of sels) {
+    const two = n[s.value].length > 1, neu = (cfg?.servos || []).find(x => x.id === s.dataset.id)?.ch !== +s.value;
+    s.parentNode.classList.toggle("twice", two); s.parentNode.classList.toggle("new", neu && !two);
+    if (two) twice = s.value; dirty ||= neu;
+  }
+  const [txt, col] = !t ? ["no data", "mu"] : !sc ? ["needs the new firmware", "warn"] : twice !== null ? [`two servos on CH${twice}`, "err"] :
+    dirty ? (t.rl[1] ? ["switch ARM off to save", "warn"] : ["not saved yet", "warn"]) : !sc[4] ? ["not known on the robot: save them", "err"] : sc[4] === 1 ? ["start values", "mu"] : ["saved on the robot", "ok"];
+  const st = $("#chState"); if (st.textContent !== txt) st.textContent = txt; st.style.color = `var(--${col})`;
+  $("#chSave").disabled = !sc || twice !== null || !!t.rl[1] || !(dirty || sc[4] !== 2); $("#chUndo").hidden = !dirty;
+}
+$("#chUndo").onclick = () => buildChannels(cfg?.servos || []);
+$("#chSave").onclick = async () => {
+  $("#chSave").disabled = true;
+  const r = await rpc({ op: "servo_ch", ch: Object.fromEntries([...document.querySelectorAll("#chRows select")].map(s => [s.dataset.id, +s.value])) }, 15000);
+  addLog(r.ok ? "✓ Channels saved: " + r.data : "✗ Channels: " + r.data, r.ok ? "o" : "e"); renderChannels();
+};
 function showAnyCh() {                       // "Any channel": start from that channel's angle
   const ch = +$("#xCh").value, a = svNow(ch), on = lastTel?.sv?.[ch] >= 0;
   setIfFree($("#xVal"), a ?? 90);
@@ -251,6 +294,83 @@ holdable($("#xVal")).addEventListener("input", e => {
   rememberSv(ch, +e.target.value); servoSender(ch)(e.target.value);
 });
 $("#relaxAll").onclick = () => cmd("RELAX ALL");
+
+/* ---------------- current limits, min / max (guard.cpp in the STM32 keeps them) ---------------- */
+let gdSt = 0, gmSt = 0;
+const gdWhy = g => g.tr ? (g.st === 2 ? `Servo power cut: still ${A(g.tr[0])} one second after relaxing` : `Servos relaxed: ${A(g.tr[0])} for 1 s, the limit is ${A(g.tr[1])}`) : "";
+const gmWhy = m => m.tr ? `Motors off: ${A(m.tr[0])} for 1 s, the limit is ${A(m.tr[1])}. ARM switches them on again` : "Motors off: too much current. ARM switches them on again";
+const setTxt = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
+$("#gdReset").onclick = () => cmd("GUARD RESET");
+$("#gdZero").onclick = () => cmd("GUARD ZERO", true);
+$("#gmZero").onclick = () => cmd("GUARD MZERO", true);
+holdable($("#gdLim")).addEventListener("input", e => { $("#gdLimTxt").textContent = (+e.target.value).toFixed(1) + " A"; });
+$("#gdLim").addEventListener("change", e => cmd(`GUARD LIMIT ${Math.round(e.target.value * 1000)}`));
+const gmTxt = a => a ? a.toFixed(1) + " A" : "off";
+holdable($("#gmLim")).addEventListener("input", e => { if (+e.target.value === 0.5) e.target.value = 1; $("#gmLimTxt").textContent = gmTxt(+e.target.value); });
+$("#gmLim").addEventListener("change", e => { if (+e.target.value === 0.5) e.target.value = 1; cmd(`GUARD MOTOR ${Math.round(e.target.value * 1000)}`); });
+const SV_IDS = ["shoulder", "claw_l", "claw_r", "cam_tilt"];      // the order of the STM32 (servomap.h)
+const svLim = id => lastTel?.sl?.[SV_IDS.indexOf(id)] || (id === "shoulder" && lastTel?.sg?.sh) || [0, 180, 0];
+function buildLimits(list) {
+  const box = $("#slRows"); box.innerHTML = "";
+  for (const s of list) {
+    const i = SV_IDS.indexOf(s.id); if (i < 0) continue;
+    const d = document.createElement("div"); d.className = "sl"; d.dataset.id = s.id;
+    d.innerHTML = `<b>${esc(s.name)}</b><label>Min<input type="number" min="0" max="175" step="1" inputmode="numeric" data-k="0"></label><button class="sm" data-n="0" title="Min = the angle it has now">Now</button>
+      <label>Max<input type="number" min="5" max="180" step="1" inputmode="numeric" data-k="1"></label><button class="sm" data-n="1" title="Max = the angle it has now">Now</button><button class="sm" data-a="clear" title="Open again: 0 to 180">Clear</button>`;
+    const put = (k, v) => { const l = [...svLim(s.id)]; l[k] = v; cmd(`SVLIM ${i} ${l[0]} ${l[1]}`); };
+    d.querySelectorAll("input").forEach(e => e.addEventListener("change", () => { const v = Math.round(+e.value); if (e.value !== "" && v >= 0 && v <= 180) put(+e.dataset.k, v); e.blur(); }));
+    d.querySelectorAll("[data-n]").forEach(b => b.onclick = () => {
+      const a = lastTel?.sv?.[s.ch]; if (!(a >= 0)) return addLog(`${s.name} is off: move it with its slider first`, "e");
+      put(+b.dataset.n, a);
+    });
+    d.querySelector("[data-a=clear]").onclick = () => cmd(`SVLIM ${i} CLEAR`);
+    box.append(d);
+  }
+}
+function renderLimits(t) {
+  const ok = !!t.sl, st = $("#slState"), n = ok ? t.sl.filter(l => l[2]).length : 0;
+  setTxt("#slState", !ok ? "needs the new firmware" : n === 4 ? "all in use" : `${n} of 4 set`); st.style.color = `var(--${!ok || n < 4 ? "warn" : "ok"})`;
+  document.querySelectorAll("#slRows .sl").forEach(d => {
+    const l = svLim(d.dataset.id); d.classList.toggle("set", !!l[2]);
+    d.querySelectorAll("input").forEach(e => { if (document.activeElement !== e) e.value = l[e.dataset.k]; e.disabled = !ok; }); d.querySelectorAll("button").forEach(b => b.disabled = !ok || b.dataset.a === "clear" && !l[2]);
+  });
+  for (const s of cfg?.servos || []) {
+    const [lo, hi] = svLim(s.id), inp = document.querySelector(`#servoRows input[data-ch="${s.ch}"]`);
+    if (inp && !holding.has(inp)) { inp.min = Math.max(s.min, lo); inp.max = Math.min(s.max, hi); }
+  }
+  const nm = id => (cfg?.servos || []).find(s => s.id === id)?.name || id, out = [];
+  for (const [n, p] of Object.entries(cfg?.poses || {})) if (p.taught) for (const [id, a] of Object.entries(p.servos)) { const [lo, hi] = svLim(id); if (a < lo || a > hi) out.push(`${POSE_NAMES[n] || n} (${nm(id)} ${a}°)`); }
+  $("#shWarn").hidden = !out.length; if (out.length) setTxt("#shWarn", `Outside the limits, the servo stops at the limit there: ${out.join(", ")}. Save these positions again.`);
+}
+function renderGuard(t) {
+  const g = t.sg, st = $("#gdState"), set = setTxt;
+  renderLimits(t); renderMotGuard(t);
+  $("#gdBody").hidden = !g; $("#gdTrip").hidden = !(g && g.st);
+  if (!g) { set("#gdState", "needs the new firmware"); st.style.color = "var(--warn)"; gdSt = 0; return; }
+  const [txt, col] = g.st === 2 ? ["servo power cut", "err"] : g.st ? ["servos relaxed", "err"] : g.bl ? ["no reading: NOT protected", "err"] : !g.mem ? ["settings not saved on the robot", "warn"] : t.rl[1] ? ["watching", "ok"] : ["ready", "mu"];
+  set("#gdState", txt); st.style.color = `var(--${col})`;
+  if (g.st) {
+    const nm = ch => (cfg?.servos || []).find(s => s.ch === ch)?.name || "CH" + ch;
+    set("#gdWhy", `${gdWhy(g)}. ${g.ts?.length ? "Angles then: " + g.ts.map(([c, a]) => `${nm(c)} ${a}°`).join(", ") + ". " : ""}${g.st === 2 ? "Check the servos and their wires, then press ARM." : "Look what pushes against what first. The next command moves the servo at once: hands away."}`);
+    $("#gdReset").textContent = g.st === 2 ? "I have read it" : "Servos may move again";
+  }
+  if (g.st > gdSt) banner(g.st === 2 ? "SERVO POWER CUT" : "SERVOS RELAXED", `${A(g.tr[0])} for 1 s, limit ${A(g.tr[1])}`);
+  gdSt = g.st;
+  if (!holding.has($("#gdLim"))) { setIfFree($("#gdLim"), g.lim / 1000); set("#gdLimTxt", (g.lim / 1000).toFixed(1) + " A"); }
+  set("#gdNow", t.rl[1] ? A(Math.abs(t.srv.ma)) : "off"); set("#gdTop", g.top ? A(g.top) : "--"); set("#gdPk", g.pk ? A(g.pk) : "--");
+}
+function renderMotGuard(t) {
+  const m = t.mg, st = $("#gmState");
+  $("#gmBody").hidden = !m; $("#gmTrip").hidden = !m?.st;
+  if (!m) { setTxt("#gmState", "needs the new firmware"); st.style.color = "var(--warn)"; gmSt = 0; return; }
+  const [txt, col] = m.st ? ["motors off", "err"] : !m.lim ? ["off", "mu"] : m.bl ? ["no reading: NOT protected", "err"] : t.rl[0] ? ["watching", "ok"] : ["ready", "mu"];
+  setTxt("#gmState", txt); st.style.color = `var(--${col})`;
+  if (m.st) setTxt("#gmWhy", gmWhy(m) + ". Look first what blocks a track or the piston.");
+  if (m.st > gmSt) banner("MOTORS OFF", `${A(m.tr[0])} for 1 s, limit ${A(m.tr[1])}. ARM = go on`);
+  gmSt = m.st;
+  if (!holding.has($("#gmLim"))) { setIfFree($("#gmLim"), m.lim / 1000); setTxt("#gmLimTxt", gmTxt(m.lim / 1000)); }
+  setTxt("#gmNow", t.rl[0] ? A(Math.abs(t.mot.ma)) : "off"); setTxt("#gmTop", m.top ? A(m.top) : "--"); setTxt("#gmPk", m.pk ? A(m.pk) : "--");
+}
 
 /* ---------------- LEDs ---------------- */
 const MODES = ["off", "solid", "breathe", "rainbow", "chase", "police", "scanner"];
@@ -361,6 +481,7 @@ const A = ma => (ma / 1000).toFixed(2) + " A";
 function render(t) {
   lastTel = t;
   tel = t;
+  slotFrom(t.sk);
   window.RobotFace?.feed(t);
   // battery + source
   const vb = t.vb;
@@ -385,6 +506,7 @@ function render(t) {
   for (let ch = 1; ch <= 4; ch++) $("#raw" + ch).textContent = t.out[ch - 1] + "%";
   $("#pOut").textContent = (t.out[chOf("piston") - 1] ?? 0) + "%";
   $("#encs").textContent = t.enc.join("  ");
+  renderEnc(t);
   if (!driveS.active) showTracks(t.out[chOf("left") - 1], t.out[chOf("right") - 1]);
   // servos
   $("#pcaState").textContent = t.pca ? (t.srv.mv > 4000 ? "PCA9685 · powered" : "PCA9685 · no servo power") : "PCA9685 missing";
@@ -398,6 +520,7 @@ function render(t) {
     inp.classList.toggle("off", !(a >= 0));
   });
   if (!holding.has($("#xVal"))) showAnyCh();
+  renderGuard(t); renderChannels();
   for (let ch = 1; ch <= 4; ch++) setIfFree($("#rawIn" + ch), t.out[ch - 1]);
   if (t.led && !holding.has($("#ledBri"))) { setIfFree($("#ledBri"), t.led.b); $("#ledBriTxt").textContent = t.led.b; }
   // leds
@@ -423,6 +546,44 @@ function render(t) {
   const s = Math.floor(t.ms / 1000);
   $("#upTime").textContent = `up ${Math.floor(s / 60)} min ${s % 60} s`;
 }
+
+/* ---------------- encoders of the tracks (Drive) ---------------- */
+// t.enc = totals of the motor driver. sg = which way they count: M1 counts down driving forward (seen on the robot,
+// Dec 27, 2026); driving a few cm confirms it or turns it round.
+const ENC = { left: { s: "L", sg: -600 }, right: { s: "R", sg: 0 } };
+for (const E of Object.values(ENC)) Object.assign(E, { n: null, c: 0, ms: 0, up: 0, idle: 0, h: [] });
+let encAt = 0;
+function renderEnc(t) {
+  encAt = Date.now();
+  const mm = cfg?.line?.enc_mm || 0.0859;
+  for (const [k, E] of Object.entries(ENC)) {
+    const ch = chOf(k), n = t.enc[ch - 1], out = t.out[ch - 1], dt = (t.ms - E.ms) / 1000;
+    let d = 0;
+    E.up = t.yb && dt >= 0 ? E.up + Math.min(dt, 1) : 0;
+    if (E.n !== null && E.up > 0.3) {                    // the driver starts at 0 again after a power cut: that is no way driven
+      d = n - E.n; if (dt < 5) d = (d << 16) >> 16;      // (its two halves are read one after the other: the low one is always right)
+      if (Math.abs(d) > 8000 * dt + 200) d = 0;          // faster than the motors turn: a bad reading
+    }
+    E.n = n; E.ms = t.ms; E.c += d;
+    if (d) { E.idle = 0; if (out) E.sg = clamp(E.sg + d * Math.sign(out), -1500, 1500); }
+    else if (out && t.yb) E.idle += Math.min(Math.max(dt, 0), 1);
+    const sg = E.sg < 0 ? -1 : 1;
+    E.h.push([t.ms, E.c]); if (dt < 0 || !t.yb) E.h = [];
+    while (E.h.length > 2 && t.ms - E.h[0][0] > 500) E.h.shift();
+    const a = E.h[0], w = a ? t.ms - a[0] : 0, lost = E.idle > 1, none = n === 0 && !E.c, live = t.yb && !none && !lost, set = (id, v, dim) => { const e = $("#enc" + id + E.s); e.textContent = v; e.classList.toggle("dim", dim); };
+    $("#encN" + E.s).textContent = `${E.s === "L" ? "Left" : "Right"} · M${ch}`;
+    set("T", n, !live); set("C", none ? "--" : E.c, !live);
+    set("M", none ? "--" : (E.c * sg * mm / 10).toFixed(1) + " cm", !live);
+    set("V", live && w >= 100 ? Math.round((E.c - a[1]) * sg * mm / w * 1000) + " mm/s" : "--", !live);
+    set("S", !t.yb ? (t.rl[0] ? "driver: no answer" : "motor relay off") : lost ? "no signal" : none ? "no counts yet" : "counting", false);
+    $("#encS" + E.s).className = t.yb && lost ? "bad" : live ? "ok" : "";
+  }
+  const L = ENC.left, R = ENC.right, h = `Driven and Speed: + is forward, reckoned with ${mm} mm per count${mm === 0.0859 ? " (calculated, not measured yet)" : ""}. A slipping track counts too.`
+    + (R.n === 0 && (L.n || R.idle > 1) ? ` M${chOf("right")} gives no signal (its cable or encoder): the robot drives with M${chOf("left")} alone.` : "");
+  if ($("#encHint").textContent !== h) $("#encHint").textContent = h;
+}
+$("#encZero").onclick = () => { for (const E of Object.values(ENC)) { E.c = 0; E.h = []; } if (tel) renderEnc(tel); };
+setInterval(() => { if (encAt && Date.now() - encAt > 1500) for (const s of "LR") { $("#encV" + s).textContent = "--"; $("#encS" + s).textContent = "no data"; $("#encS" + s).className = "bad"; for (const i of "TCM") $("#enc" + i + s).classList.add("dim"); } }, 500);
 
 /* ---------------- camera ---------------- */
 const VIEWS = [["overlay", "Detections"], ["raw", "Raw"], ["depth", "Depth"], ["edges", "Edges"]];
@@ -511,6 +672,8 @@ function renderVision(m) {
   $("#camWrap").classList.toggle("locked", !!m.collect?.locked);
   if (!c.ok) $("#camMsg").textContent = c.status || "no camera";
   $("#visTime").textContent = c.proc_ms != null ? `${c.proc_ms} ms / frame` : "";
+  $("#vFinderTxt").textContent = c.ai_err ? `The AI can't start, the classic way is working instead: ${c.ai_err}`
+    : c.finder === "ai" ? `The AI needs ${c.ai_ms} ms of that. The circle settings below don't change it.` : "";
   // collector
   const k = m.collect || {};
   const sEl = $("#colSt");
@@ -571,10 +734,11 @@ const MOODS = ["Chill", "Disco", "Rave", "Fire", "Ocean", "Love", "Rainbow", "Po
 ["La Cucaracha",[[523,167],[523,167],[523,167],[698,333],[880,500],[0,167],[523,167],[523,167],[523,167],[698,333],[880,500],[0,333],[698,167],[698,167],[659,167],[659,167],[587,167],[587,167],[523,667],[0,333],[523,167],[523,167],[523,167],[659,333],[784,500],[0,167],[523,167],[523,167],[523,167],[659,333],[784,500],[0,333],[1047,167],[1175,167],[1047,167],[932,167],[880,167],[784,167],[698,667],[0,600]]],
 ["Charge",[[784,132],[1047,132],[1319,136],[1568,300],[1319,100],[1568,800]]],
 ["Funeral",[[932,600],[932,450],[932,150],[932,600],[1109,450],[1047,150],[1047,450],[932,150],[932,450],[880,150],[932,1200]]]];/*SONGS-END*/
-const slot = { win: 30, spins: 2, pow: 55, sound: true, busy: false, mood: null, song: 0 };
+/* win chance, 360s and power are the robot's own values: the same here and on its touch screen (tel.sk, command SLOT). The page keeps them only for playing without the robot. */
+const slot = { win: 30, spins: 2, pow: 55, sound: true, busy: false, mood: null };
 try { Object.assign(slot, JSON.parse(localStorage.getItem("htf_slot") || "{}")); } catch (e) {}
 slot.busy = false;
-function slotSave() { try { localStorage.setItem("htf_slot", JSON.stringify({ win: slot.win, spins: slot.spins, pow: slot.pow, sound: slot.sound, song: slot.song })); } catch (e) {} }
+function slotSave() { try { localStorage.setItem("htf_slot", JSON.stringify({ win: slot.win, spins: slot.spins, pow: slot.pow, sound: slot.sound })); } catch (e) {} }
 const CELL = 78;
 function symEl(i) { const d = document.createElement("div"); d.className = "sym" + (SYMS[i].seven ? " seven" : ""); d.textContent = SYMS[i].k; return d; }
 function reelSet(strip, idx) { strip.style.transition = "none"; strip.style.transform = "translateY(0)"; strip.replaceChildren(symEl(idx)); }
@@ -609,7 +773,7 @@ function playSong(i, t0 = 0, maxS = 20) {
   return t - t0;
 }
 function stopSongs() { songOsc.forEach(o => { try { o.stop(); } catch (e) {} }); songOsc = []; }
-const SONG_N = SONGS.length - 2, CHARGE_I = SONGS.length - 2, FUNERAL_I = SONGS.length - 1;
+const TETRIS_I = SONGS.findIndex(s => s[0] === "Tetris"), SONG_N = SONGS.length - 2, CHARGE_I = SONGS.length - 2, FUNERAL_I = SONGS.length - 1;
 function confetti(n) {
   const box = document.createElement("div"); box.className = "confetti";
   const cols = ["#ff5a2e", "#ffd77a", "#2bd47d", "#4da3ff", "#ff4dc4", "#fff"];
@@ -642,6 +806,7 @@ function slotOutcome() {
 async function slotSpin() {
   if (slot.busy || window.SlotChips?.in() === false) return;     // casino.js: the pull may cost chips
   slot.busy = true;
+  if (robotAudio?.now?.id && [loseSong(), slotFilm("song") && winSong()].includes(robotAudio.now.id)) op("audio_stop", {}, true);      // the lose song or the video of the last pull
   $("#spinBtn").disabled = true;
   const cab = $("#cab"), res = $("#slotRes");
   cab.classList.remove("won"); cab.classList.add("spinning");
@@ -672,32 +837,62 @@ async function slotSpin() {
     res.className = "slotres " + (out.mega ? "mega" : "win");
     res.textContent = (out.mega ? "MEGA JACKPOT! 777" : "JACKPOT!") + (window.SlotChips?.out(out) || "");
     stopSongs();
-    const d = playSong(CHARGE_I);
-    playSong(slot.song, d + 0.05, 16);
+    winMusic(16);
     confetti(out.mega ? 110 : 70);
     const spins = Math.min(6, slot.spins + (out.mega ? 1 : 0));
-    const r = await cmd(`JACKPOT ${spins} ${slot.pow} ${slot.song}`);
+    const r = await cmd(jackpotCmd(spins));
     if (r.ok && /NOT_ARMED/.test(r.data || "")) res.textContent += "  (ARM for the 360s)";
   } else {
     res.textContent = (out.close ? "So close!" : "Try again") + (window.SlotChips?.out(out) || "");
     stopSongs();
-    playSong(FUNERAL_I, 0, 3);
+    loseMusic();
   }
   slot.busy = false;
   $("#spinBtn").disabled = false;
 }
+const slotSl = [["#slWin", "win", v => v + "%"], ["#slSpins", "spins", v => v + "×"], ["#slPow", "pow", v => v + "%"]];
+let slotAt = 0;                                                  // when a slider was moved here: the robot's answer is a moment behind
+function slotShow() { for (const [id, k, f] of slotSl) { $(id).value = slot[k]; $(id + "Txt").textContent = f(slot[k]); } $("#slotOdds").textContent = `win ${slot.win}%`; }
+function slotFrom(sk) {                                          // from the robot: changed on its touch screen, or on another page
+  if (!sk || Date.now() - slotAt < 1500 || slotSl.every(([, k], i) => slot[k] === sk[i])) return;
+  slotSl.forEach(([, k], i) => slot[k] = sk[i]); slotShow(); slotSave(); $("#slWin").dispatchEvent(new Event("robot"));
+}
+/* music of the slot machine: Tetris on the robot's buzzer or one of his own songs on its speaker, and the same for losing (funeral march).
+   Or a video: the show of a song (show.js), it plays on the robot's screen. Kept on the Pi, also chosen on the touch screen (Arcade > Jackpot) */
+const slotSong = k => (robotAudio?.files || []).some(f => f.name === cfg?.jackpot?.[k]) ? cfg.jackpot[k] : "";
+const winSong = () => slotSong("song"), loseSong = () => slotSong("lose"), slotFilms = () => window.Shows?.videos() || [];
+const slotFilm = k => !!cfg?.jackpot?.[k + "_video"] && slotFilms().includes(slotSong(k));
+let slotAdd = null;                                                // a video is on its way to the Pi: [the menu it is for, what happens, went wrong]
+const winOnSpeaker = () => !!winSong() && !!robotAudio?.ok && !!G.stm;
+function winMusic(maxS) { if (!winOnSpeaker()) playSong(TETRIS_I, playSong(CHARGE_I) + 0.05, maxS); }      // else the robot plays the song
+async function loseMusic() {                                       // the robot's speaker plays it, else a bit of the funeral march here
+  if (!loseSong() || !robotAudio?.ok || !(await op("jackpot_lose", {}, true)).ok) playSong(FUNERAL_I, 0, 3);
+}
+const jackpotCmd = n => `JACKPOT ${n} ${slot.pow}` + (tel?.sk ? "" : " " + TETRIS_I);      // the tune: only an older firmware needs it
+function winSongs() {
+  const F = robotAudio?.files || [], V = slotFilms(), t = JSON.stringify([F.map(f => [f.name, f.title]), V]);
+  const group = (label, L, f) => { const g = document.createElement("optgroup"); g.label = label; g.append(...L.map(f)); return L.length ? [g] : []; };
+  for (const [s, k, tune, now] of [[$("#slSong"), "song", "Tetris", winSong()], [$("#slLose"), "lose", "Funeral march", loseSong()]]) {
+    if (s.dataset.t !== t) { s.dataset.t = t; s.replaceChildren(new Option(tune, ""), ...group("Songs", F, f => new Option(f.title || f.name, f.name)), ...group("Videos", F.filter(f => V.includes(f.name)), f => new Option((f.title || f.name) + " (video)", "video/" + f.name))); }
+    s.value = slotFilm(k) ? "video/" + now : now;
+    $(`#${s.id}Add`).disabled = !!slotAdd && !slotAdd[2]; const h = $(`#${s.id}Txt`), say = slotAdd?.[0] === s; h.style.color = say && slotAdd[2] ? "var(--red)" : ""; if (say) { h.textContent = slotAdd[1]; continue; }
+    h.textContent = now && !robotAudio?.ok ? `No speaker now: ${k === "song" ? "Tetris plays on the buzzer" : "the funeral march plays"} instead.` : slotFilm(k) ? (tel?.scr ?? 10) < 10 ? "The robot needs the new firmware for the video. Until then you hear its song." : "Plays on the robot's screen, with the sound on its speaker. A tap on the screen stops it."
+      : k === "song" ? now ? "Plays on the robot's speaker when you win." : "Plays on the robot's buzzer. Your own songs play on its speaker." : now ? "Plays on the robot's speaker when you lose, until you pull again." : "Plays on this device, and on the robot's buzzer when you lose on its touch screen.";
+  }
+}
+async function slotVideo(s, f) {                                   // a video from this device, for a win or a loss: to the Pi, and chosen
+  const which = s.id === "slLose" ? "lose" : "win"; slotAdd = null; try {
+    const n = await window.Shows.clip(f, t => { slotAdd = [s, t]; winSongs(); }); slotAdd = null; const r = await op("jackpot_song", { which, song: n, video: true }, true); if (!r.ok) throw Error(r.data); toast(`Saved: this video plays when you ${which}`);
+  } catch (e) { slotAdd = [s, (e.message || String(e)).replace(/\.?$/, "."), true]; } winSongs();
+}
 function slotSetup() {
   const b = $("#bulbs"); for (let i = 0; i < 14; i++) b.appendChild(document.createElement("i"));
   document.querySelectorAll(".reel .strip").forEach((st, i) => reelSet(st, [0, 1, 0][i]));
-  const bindR = (id, key, fmt) => {
-    const el = $(id); el.value = slot[key];
-    const show = () => { $(id + "Txt").textContent = fmt(slot[key]); $("#slotOdds").textContent = `win ${slot.win}%`; };
-    el.addEventListener("input", () => { slot[key] = +el.value; show(); slotSave(); });
-    show();
-  };
-  bindR("#slWin", "win", v => v + "%");
-  bindR("#slSpins", "spins", v => v + "×");
-  bindR("#slPow", "pow", v => v + "%");
+  for (const [id, key] of slotSl) {
+    $(id).addEventListener("input", e => { slotAt = Date.now(); slot[key] = +e.target.value; slotShow(); });
+    $(id).addEventListener("change", () => { slotAt = Date.now(); slotSave(); if (tel?.sk) cmd(`SLOT ${slot.win} ${slot.spins} ${slot.pow}`, true); });
+  }
+  slotShow();
   const snd = $("#slSound");
   const showSnd = () => { snd.classList.toggle("on", slot.sound); snd.textContent = slot.sound ? "on" : "off"; };
   snd.onclick = () => { slot.sound = !slot.sound; showSnd(); slotSave(); }; showSnd();
@@ -714,17 +909,20 @@ function slotSetup() {
   }
   const ss = $("#songSel"), ws = $("#slSong");
   ss.add(new Option("auto (each mood its own)", "-1"));
-  for (let i = 0; i < SONG_N; i++) { ss.add(new Option(SONGS[i][0], i)); ws.add(new Option(SONGS[i][0], i)); }
-  ws.value = slot.song;
-  ws.onchange = () => { slot.song = +ws.value; slotSave(); };
+  for (let i = 0; i < SONG_N; i++) ss.add(new Option(SONGS[i][0], i));
+  for (const [s, which] of [[ws, "win"], [$("#slLose"), "lose"]]) {
+    s.onchange = async () => { const video = s.value.startsWith("video/"); slotAdd = slotAdd?.[2] ? null : slotAdd; await op("jackpot_song", { which, song: video ? s.value.slice(6) : s.value, video }); winSongs(); };
+    $(`#${s.id}Add`).onclick = () => { $("#slVid").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) slotVideo(s, f); }; $("#slVid").click(); };
+  }
   ss.onchange = () => cmd(ss.value === "-1" ? "SONG AUTO" : "SONG " + ss.value, true);
   $("#songHear").onclick = () => {
     stopSongs();
     const k = +ss.value;
-    playSong(k >= 0 ? k : slot.song, 0, 30);
+    playSong(k >= 0 ? k : TETRIS_I, 0, 30);
   };
-  $("#partyOff").onclick = $("#partyStop").onclick = async () => {
+  $("#partyOff").onclick = $("#partyStop").onclick = async e => {
     stopSongs();
+    if (e.currentTarget.id === "partyStop" && robotAudio?.now?.id && [winSong(), loseSong()].includes(robotAudio.now.id)) op("audio_stop", {}, true);      // the slot machine's songs
     await cmd("STOP", true); await cmd("PARTY OFF", true);
     slot.mood = null; mb.querySelectorAll(".chip").forEach(x => x.classList.remove("sel"));
     $("#cab").classList.remove("won"); $("#slotRes").className = "slotres"; $("#slotRes").textContent = "Pull the lever!";
@@ -752,11 +950,12 @@ function buildArm() {
     d.querySelector('[data-a=save]').onclick = () => op("pose_save", { name });
     box.append(d);
   }
+  $("#poseCount").textContent = missing ? `${missing} to set` : "all set"; $("#poseCount").style.color = missing ? "var(--warn)" : "var(--ok)";
   const pk = cfg.collect?.pickup;
   $("#pickTxt").textContent = pk ? `u ${pk.u.toFixed(2)} · v ${pk.v.toFixed(2)} · ${pk.dist_mm != null ? (pk.dist_mm / 10).toFixed(0) + " cm" : "no depth"}` : "not taught";
   $("#pickTxt").style.color = pk ? "" : "var(--warn)";
   const ready = !missing && pk;
-  $("#armReady").textContent = ready ? "ready to collect" : `${missing ? missing + " pose(s)" : ""}${missing && !pk ? " + " : ""}${pk ? "" : "pickup spot"} to set`;
+  $("#armReady").textContent = ready ? "ready to collect" : `${missing ? missing + (missing > 1 ? " positions" : " position") : ""}${missing && !pk ? " + " : ""}${pk ? "" : "pickup spot"} to set`;
   $("#armReady").style.color = ready ? "var(--ok)" : "var(--warn)";
   if (document.activeElement !== $("#seqTxt")) $("#seqTxt").value = JSON.stringify(cfg.collect?.sequence || [], null, 1);
   const cs = $("#colSet"); cs.innerHTML = "";
@@ -786,6 +985,7 @@ $("#colSave").onclick = () => {
 
 /* ---------------- detection tuning ---------------- */
 const TUNE = [
+  ["ai_min", "AI must be sure", 0.2, 0.8, 0.05],
   ["min_cover", "Outline needed", 0.1, 0.9, 0.05], ["min_cover_3d", "…if 3D confirms", 0.05, 0.9, 0.05],
   ["edge_grad", "Edge strength", 8, 120, 2], ["alt_quality", "Circle quality (alt)", 0.5, 0.95, 0.01],
   ["grad_votes", "Circle votes (grad)", 10, 60, 1], ["canny", "Canny", 40, 300, 5],
@@ -798,6 +998,7 @@ const sendTune = throttle(params => op("vision_set", { params }, true), 120);
 function buildTuning() {
   if (!cfg) return;
   const v = cfg.vision || {};
+  $("#vFinder").value = v.finder || "classic";
   $("#vMethod").value = v.method || "both";
   $("#vBlobs").classList.toggle("on", !!v.depth_blobs);
   $("#vNeed3d").classList.toggle("on", !!v.need_3d);
@@ -817,6 +1018,7 @@ function buildTuning() {
     box.append(r);
   }
 }
+$("#vFinder").onchange = e => { cfg.vision.finder = e.target.value; op("vision_set", { params: { finder: e.target.value } }, true); };
 $("#vMethod").onchange = e => { cfg.vision.method = e.target.value; op("vision_set", { params: { method: e.target.value } }, true); };
 $("#vBlobs").onclick = () => { cfg.vision.depth_blobs = !cfg.vision.depth_blobs; buildTuning(); op("vision_set", { params: { depth_blobs: cfg.vision.depth_blobs } }, true); };
 $("#vNeed3d").onclick = () => { cfg.vision.need_3d = !cfg.vision.need_3d; buildTuning(); op("vision_set", { params: { need_3d: cfg.vision.need_3d } }, true); };
@@ -833,9 +1035,11 @@ const LN_DRIVE = [["speed", "Speed %", 10, 100, 1], ["steer_kp", "Steering", 0.3
   ["move_min", "Least power that moves it %", 0, 80, 1], ["corner_deg", "Corner above °", 35, 85, 1], ["gap_speed", "Gap / blind speed %", 10, 80, 1], ["gap_mm", "Gap: look up to mm", 150, 500, 10], ["speed_mm_s", "Speed at 100 % mm/s", 100, 1000, 10],
   ["ramp_deg", "Ramp above °", 3, 25, 1], ["ramp_up_speed", "Ramp up speed %", 10, 100, 1], ["ramp_down_speed", "Ramp down speed %", 5, 100, 1],
   ["obst_out_mm", "Obstacle: out mm", 80, 400, 10], ["obst_pass_mm", "Obstacle: past mm", 150, 600, 10], ["goal_wait_s", "Goal: wait s", 5, 15, 0.5]];
-const LN_SEE = [["black_ratio", "Black below × floor", 0.2, 0.9, 0.01], ["black_max_v", "Black max brightness", 30, 200, 1],
-  ["green_s", "Green min saturation", 20, 200, 1], ["green_v", "Green min brightness", 10, 200, 1], ["red_s", "Red min saturation", 30, 220, 1],
-  ["obst_h_mm", "Obstacle taller than mm", 40, 200, 5], ["obst_mm", "Obstacle closer than mm", 40, 300, 5],
+const CAL_SL = { calBlack: [["black_ratio", "Black below × floor", 0.2, 0.9, 0.01], ["black_max_v", "Black max brightness", 30, 200, 1]],
+  calGreen: [["green_s", "Green min saturation", 15, 220, 1], ["green_v", "Green min brightness", 10, 200, 1]],
+  calRed: [["red_s", "Red min saturation", 30, 220, 1], ["red_v", "Red min brightness", 10, 200, 1]],
+  calSilver: [["silver_hi", "Silver below × floor", 0.6, 0.98, 0.01], ["silver_s", "Silver max saturation", 20, 120, 1]] };
+const LN_SEE = [["obst_h_mm", "Obstacle taller than mm", 40, 200, 5], ["obst_mm", "Obstacle closer than mm", 40, 300, 5],
   ["obst_wall_w_mm", "Wider than this = wall mm", 200, 600, 10], ["obst_white_s", "White = wall below saturation", 10, 120, 1],
   ["light_bri", "Light brightness", 10, 255, 5]];
 const LN_CAM = [["pitch_deg", "Pitch (down) °", 10, 89, 0.5], ["yaw_deg", "Yaw (right) °", -20, 20, 0.5], ["roll_deg", "Roll °", -15, 15, 0.5],
@@ -845,7 +1049,7 @@ const LN_CAM = [["pitch_deg", "Pitch (down) °", 10, 89, 0.5], ["yaw_deg", "Yaw 
 let lnSendT = null, lnPending = {}, lnPreview = false, lnShown = false;
 function lnSet(params) {
   Object.assign(lnPending, params);
-  Object.assign(cfg.line, params);
+  Object.assign(cfg.line, params); calStamps();
   clearTimeout(lnSendT);
   lnSendT = setTimeout(() => { const p = lnPending; lnPending = {}; op("line_set", { params: p }, true); }, 250);
 }
@@ -867,14 +1071,16 @@ function buildLine() {
   if (!cfg || !cfg.line) return;
   const L = cfg.line;
   lnSliders($("#lnDrive"), LN_DRIVE); lnSliders($("#lnSee"), LN_SEE); lnSliders($("#lnCam"), LN_CAM);
+  for (const id in CAL_SL) lnSliders($("#" + id), CAL_SL[id]);
+  renderCal();
   $("#lnEvac").value = L.evac || "try";
   $("#lnObstSide").value = L.obst_side || "auto";
   $("#lnTilt").value = L.tilt_axis || "pit";
   $("#lnTiltSign").textContent = "sign " + ((L.tilt_sign ?? 1) >= 0 ? "+1" : "-1");
-  for (const [id, k] of [["#lnLights", "lights"], ["#lnObst", "obstacle"], ["#lnSilver", "silver"], ["#lnDip", "dip_start"], ["#lnBeeps", "beeps"], ["#lnLearn", "cross_learn"], ["#lnCorners", "corners"], ["#lnMem", "path_mem"], ["#lnRec", "record"]])
+  for (const [id, k] of [["#lnLights", "lights"], ["#lnObst", "obstacle"], ["#lnSilver", "silver"], ["#lnDip", "dip_start"], ["#lnBeeps", "beeps"], ["#lnLearn", "cross_learn"], ["#lnCorners", "corners"], ["#lnMap", "line_map"], ["#lnMem", "path_mem"], ["#lnRec", "record"]])
     $(id).classList.toggle("on", !!L[k]);
 }
-for (const [id, k] of [["#lnLights", "lights"], ["#lnObst", "obstacle"], ["#lnSilver", "silver"], ["#lnDip", "dip_start"], ["#lnBeeps", "beeps"], ["#lnLearn", "cross_learn"], ["#lnCorners", "corners"], ["#lnMem", "path_mem"], ["#lnRec", "record"]])
+for (const [id, k] of [["#lnLights", "lights"], ["#lnObst", "obstacle"], ["#lnSilver", "silver"], ["#lnDip", "dip_start"], ["#lnBeeps", "beeps"], ["#lnLearn", "cross_learn"], ["#lnCorners", "corners"], ["#lnMap", "line_map"], ["#lnMem", "path_mem"], ["#lnRec", "record"]])
   $(id).onclick = () => { lnSet({ [k]: !cfg.line[k] }); buildLine(); };
 $("#lnEvac").onchange = e => lnSet({ evac: e.target.value });
 $("#lnObstSide").onchange = e => lnSet({ obst_side: e.target.value });
@@ -883,39 +1089,62 @@ $("#lnTiltSign").onclick = () => { lnSet({ tilt_sign: (cfg.line.tilt_sign ?? 1) 
 $("#lnDefaults").onclick = () => op("line_defaults");
 $("#lnTiltSave").onclick = () => op("pose_save", { name: "cam_line" });
 $("#lnArmSave").onclick = () => op("pose_save", { name: "arm_line" });
-$("#lnCal").onclick = async () => {
-  const r = await op("line_calibrate");
-  if (r.ok) {
-    const d = JSON.parse(r.data);
-    const how = d.from_depth ? `measured from the floor by the depth camera: lens ${d.cam_h_mm} mm high, roll ${d.roll_deg}°. `
-                             : `(no depth picture: tilt estimated from the line). `;
-    const warn = (d.warn || []).length ? "  ⚠ " + d.warn.join(".  ⚠ ") + "." : "  All looks right.";
-    $("#lnNote").textContent = `Calibrated: pitch ${d.pitch_deg}°, yaw ${d.yaw_deg}°, camera ${d.cam_x_mm} mm right of centre, ` +
-      `floor seen from ${d.seen_mm[0]} to ${d.seen_mm[1]} mm, ` + how +
-      `The line measures ${d.line_w_mm} mm wide (19-20 mm tape: expect about 20-24 mm).` + warn;
-    $("#lnNote").style.color = (d.warn || []).length ? "#f0b429" : "";
-  } else {
-    $("#lnNote").textContent = "Calibration failed: " + (r.error || r.data || "?");
-    $("#lnNote").style.color = "#f0b429";
-  }
+/* ---- Calibrate page: every button measures, saves and keeps the old values for Undo ---- */
+const CAL_NAME = { black_ratio: "below × floor", black_max_v: "max brightness", green_h: "hue", green_s: "min saturation", green_v: "min brightness", red_h: "hue", red_s: "min saturation", red_v: "min brightness",
+  silver_s: "max saturation", silver_hi: "below × floor", pitch_deg: "tilt °", roll_deg: "roll °", yaw_deg: "turn °", cam_x_mm: "side mm", cam_h_mm: "height mm", enc_mm: "mm per count" };
+const calV = v => Array.isArray(v) ? v.join(" to ") : v;
+const calCard = w => $(`[data-cal="${w}"]`);
+function calSay(w, text, warn) { const o = $(`[data-out="${w}"]`); o.textContent = text; o.classList.toggle("w", !!warn); }
+function calDiff(old, now) {
+  return Object.keys(now).filter(k => CAL_NAME[k] && old?.[k] !== undefined).map(k => { const a = calV(old[k]), b = calV(now[k]); return `${CAL_NAME[k]} ${a === b ? b : a + " → " + b}`; }).join(", ");
+}
+const CAL_TEXT = {
+  black: d => `Line found: it is ${Math.round(d.line[0] * 100)} % as bright as the floor. ${d.found_pct} % of it counts as black, ${d.floor_pct} % of the floor.`,
+  green: d => `${d.squares} square${d.squares > 1 ? "s" : ""} found${d.ignored ? `, ${d.ignored} other green-looking spot${d.ignored > 1 ? "s" : ""} ignored` : ""}. ${d.found_pct} % of the green passes, ${d.false} false spot${d.false === 1 ? "" : "s"}.`,
+  red: d => `Strip found, ${d.strip[0]} × ${d.strip[1]} mm in view. ${d.found_pct} % of it passes.`,
+  silver: d => `Strip found ${d.deep_mm} mm deep` + (d.shines ? ", it shines." : `, works from ${d.range[0]} to ${d.range[1]}.`),
+  camera: d => `The line measures ${d.line_w_mm} mm wide (19-20 mm tape: expect about 20-24), floor seen from ${d.seen_mm[0]} to ${d.seen_mm[1]} mm.` + (d.from_depth ? "" : " No depth picture: the tilt comes from the line."),
+  tilt: () => "Measured from the floor. Turn and side offset stay as they were.",
+  way: d => `${d.counts} counts for ${d.mm} mm.`,
 };
-$("#lnGreenCal").onclick = async () => {
-  $("#lnNote").textContent = "Calibrating green…"; $("#lnNote").style.color = "";
-  const r = await op("green_calibrate");
-  if (r.ok) {
-    const d = JSON.parse(r.data), q = d.square;
-    const warn = (d.warn || []).length ? "  ⚠ " + d.warn.join(".  ⚠ ") + "." : "";
-    $("#lnNote").textContent = `Green calibrated on ${d.squares} square${d.squares > 1 ? "s" : ""}` +
-      (d.ignored ? ` (${d.ignored} other green-looking spot${d.ignored > 1 ? "s" : ""} ignored)` : "") +
-      `: hue ${d.green_h[0]}-${d.green_h[1]}, saturation at least ${d.green_s}, brightness at least ${d.green_v}. ` +
-      `The squares: hue ${q.h[0]}-${q.h[1]}, saturation ${q.s[0]}-${q.s[1]}, brightness ${q.v[0]}-${q.v[1]}; the floor's green-ish parts reach saturation ${d.floor_s}. ` +
-      `${d.found_pct} % of the squares pass, ${d.false} false spot${d.false === 1 ? "" : "s"}.` + warn;
-    $("#lnNote").style.color = (d.warn || []).length ? "#f0b429" : "";
-  } else {
-    $("#lnNote").textContent = "Green calibration failed: " + (r.error || r.data || "?");
-    $("#lnNote").style.color = "#f0b429";
+document.querySelectorAll("[data-do]").forEach(b => b.onclick = async () => {
+  const what = b.dataset.do, card = what === "tilt" ? "camera" : what, req = { what };
+  if (what === "way") Object.assign(req, { counts: ENC.left.c, mm: +$("#calMm").value });
+  document.querySelectorAll("[data-do]").forEach(x => x.disabled = true); calSay(card, "Measuring…");
+  try {
+    const r = await op("calibrate", req, true);
+    if (r.ok) {
+      const d = JSON.parse(r.data), w = d.warn || [];
+      calSay(card, `${CAL_TEXT[what](d)} Saved: ${calDiff(d.old, d)}.` + w.map(x => `  ⚠ ${x}${x.endsWith("?") ? "" : "."}`).join(""), w.length);
+      if (!lnPreview && what !== "way") $("#lnPrev").click();          // show what it finds now
+    } else calSay(card, "Not calibrated: " + (r.error || r.data || "?"), true);
+  } catch (e) { calSay(card, "Not calibrated: " + (e?.message || e), true); }
+  document.querySelectorAll("[data-do]").forEach(x => x.disabled = false);
+});
+document.querySelectorAll("[data-undo]").forEach(b => b.onclick = async () => {
+  const w = b.dataset.undo, was = structuredClone(cfg.calib?.[w]?.now || {}), r = await op("cal_undo", { what: w }, true);
+  calSay(w, r.ok ? `Values swapped: ${calDiff(was, JSON.parse(r.data))}.` : r.error || r.data || "?", !r.ok);
+});
+$("#calStraight").onclick = () => { lnSet({ cal_straight: !(cfg.line.cal_straight ?? true) }); renderCal(); };
+$("#calPrev").onclick = () => $("#lnPrev").click();
+$("#calZero").onclick = () => { $("#encZero").click(); renderCalWay(); };
+/* the small text on every card: when it was calibrated, and if the values were changed since */
+function calStamps() {
+  for (const w of ["black", "green", "red", "silver", "camera", "way"]) {
+    const k = cfg?.calib?.[w], same = k && Object.keys(k.now).every(q => JSON.stringify(k.now[q]) === JSON.stringify(cfg.line[q])), e = calCard(w).querySelector("h2 small");
+    e.textContent = !k ? "not calibrated here yet" : k.undone ? "undone, old values" : (same ? "" : "changed by hand since ") + new Date(k.t * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + (same && k.how === "tilt" ? ", only tilt and height" : "");
+    e.classList.toggle("ok", !!same && !k.undone);
+    const u = $(`[data-undo="${w}"]`); u.hidden = !k || !Object.keys(k.old || {}).length; u.textContent = k?.undone ? "Redo" : "Undo";
   }
-};
+}
+function renderCal() { $("#calStraight").classList.toggle("on", cfg.line.cal_straight ?? true); calStamps(); }
+function renderCalWay() { const E = ENC.left; $("#calCnt").textContent = E.n === null ? "no counts from the robot" : `${Math.abs(E.c)} counts (left track)`; }
+function renderCalSee(l) {
+  if (tab !== "cal") return;
+  const s = l.see; $("#calPrev").classList.toggle("on", lnPreview); renderCalWay();
+  $("#calLive").textContent = l.on ? "a run is on" : !lnPreview ? "Preview is off" : s ? "seen right now" : "no picture yet";
+  for (const e of $("#calSee").children) { const n = s ? +s[e.dataset.k] : 0; e.className = n ? e.dataset.k : ""; e.textContent = { line: "Black", green: "Green", red: "Red", silver: "Silver" }[e.dataset.k] + (e.dataset.k === "green" && n > 1 ? " × " + n : ""); }
+}
 $("#lnPrev").onclick = async () => { lnPreview = !lnPreview; $("#lnPrev").classList.toggle("on", lnPreview); await op("line_preview", { on: lnPreview }, true); lnStream(); };
 $("#lnRun").onclick = async () => {
   const on = lastVision?.line?.on;
@@ -923,8 +1152,8 @@ $("#lnRun").onclick = async () => {
   else await op("run_start", { mode: $("#lnMode").value });
 };
 function lnStream() {
-  const want = (lnPreview || !!lastVision?.line?.on) && tab === "line" && lineView !== "cam" && !document.hidden;
-  if (want && !lnShown) mapStart();
+  const want = (lnPreview || !!lastVision?.line?.on) && LNTAB() && lineView !== "cam" && !document.hidden && (tab === "cal" ? "cal" : "line");
+  if (want && lnShown !== want) mapStart(want);
   if (!want && lnShown) mapStop();
   lnShown = want;
   $("#lnImgMsg").hidden = lnPreview || !!lastVision?.line?.on || lineView === "cam";
@@ -950,6 +1179,7 @@ function renderLine(l) {
   const val = { t: l.t, travel: l.travel, tilt: l.tilt ?? "--", speed_mm_s: l.speed_mm_s, cmd: (l.cmd || [0, 0]).join(" / "),
     markers: c.markers ?? 0, corners: c.corners ?? 0, turns: c.turns ?? 0, gaps: c.gaps ?? 0, lost: c.lost ?? 0, obstacles: c.obstacles ?? 0 };
   for (const [k] of LN_STATS) box.querySelector(`[data-k=${k}]`).textContent = val[k];
+  renderCalSee(l);
   if (lnPreview !== !!l.preview && !l.on) { lnPreview = !!l.preview; $("#lnPrev").classList.toggle("on", lnPreview); }
   lnStream();
 }
@@ -961,7 +1191,8 @@ $("#simDip").onclick = () => { const on = !$("#simDip").classList.contains("on")
    Game layer: tabs, travelling panels, 3D robot, bars, charts, banners.
    It only shows what the robot sends; every command above is unchanged.
    ===================================================================== */
-const TABS = ["robot", "line", "drive", "rescue", "shop", "arcade", "music", "war"];
+const TABS = ["robot", "line", "drive", "rescue", "shop", "arcade", "music", "war", "cal"];       // keys 1-9
+const LNTAB = () => tab === "line" || tab === "cal";                // both show the stage with the map and the camera
 var tab = "robot", lineView = "3d";
 const NO3D = ["cam", "map"];                                       // views of the Line page without the 3D robot
 var G = { stm: false, cam: null, pi: null, hist: [], ev: [], pk: {}, yaw: 0, yawNow: 0 };
@@ -1004,8 +1235,9 @@ setTimeout(() => { document.querySelectorAll("#bootList li:not(.ok)").forEach(l 
 /* ---- tabs ---- */
 function camVisible() { return !document.hidden && !!$("#camPanel").closest(".screen:not([hidden]) .camslot:not([hidden])"); }
 function place() {
-  const cs = document.querySelector(`.camslot[data-cam="${tab}"]`), ss = document.querySelector(`.servoslot[data-servo="${tab}"]`);
-  const wantCam = cs && (tab !== "line" || lineView === "cam");
+  if (LNTAB()) $(`[data-stage="${tab}"]`).append($("#slotLine"));
+  const cs = document.querySelector(`.camslot[data-cam="${LNTAB() ? "line" : tab}"]`), ss = document.querySelector(`.servoslot[data-servo="${tab}"]`);
+  const wantCam = cs && (!LNTAB() || lineView === "cam");
   (wantCam ? cs : $("#park")).append($("#camPanel")); (ss || $("#park")).append($("#servoPanel"));
   camReload(); stage3d(); lnStream();
 }
@@ -1021,12 +1253,13 @@ function openTab(t, first) {
   place(); railMark(); drawCharts();
 }
 document.querySelectorAll("#rail button").forEach(b => b.onclick = () => openTab(b.dataset.tab));
-document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => openTab(b.dataset.go));
+document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { const [t, s] = b.dataset.go.split(":"); openTab(t); if (s) document.querySelector(`.subs[data-group="${t}"] [data-sub="${s}"]`).click(); });
 addEventListener("hashchange", () => openTab(location.hash.slice(1)));
 addEventListener("keydown", e => { if (!["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) && !e.ctrlKey && !e.metaKey && e.key >= "1" && e.key <= String(TABS.length)) openTab(TABS[e.key - 1]); });
 document.querySelectorAll(".subs").forEach(g => g.querySelectorAll("button").forEach(b => b.onclick = () => {
   g.querySelectorAll("button").forEach(x => x.classList.toggle("sel", x === b));
   document.querySelectorAll(`[data-pane^="${g.dataset.group}:"]`).forEach(p => { p.hidden = p.dataset.pane !== g.dataset.group + ":" + b.dataset.sub; p.style.setProperty("--i", 0); });
+  if (g.dataset.group === "shop") try { localStorage.setItem("htf_shop", b.dataset.sub); } catch (e) {}
   drawCharts();
 }));
 document.addEventListener("visibilitychange", () => { camReload(); lnStream(); });
@@ -1035,7 +1268,7 @@ new ResizeObserver(() => document.documentElement.style.setProperty("--hudh", $(
 /* ---- 3D robot ---- */
 function stage3d() {
   const r = RP(); if (!r) return;
-  const el = tab === "robot" ? $("#slotHero") : tab === "line" && !NO3D.includes(lineView) ? $("#slotLine") : null;
+  const el = tab === "robot" ? $("#slotHero") : LNTAB() && !NO3D.includes(lineView) ? $("#slotLine") : null;
   if (!el) { r.unmount(); return; }
   const fresh = !el.querySelector(".r3c"), ok = r.mount(el, tab === "robot" ? "hero" : "line");
   if (!ok) { $("#heroMsg").textContent = r.failed; $("#heroMsg").hidden = false; return; }
@@ -1078,11 +1311,11 @@ function pose3d(t) {
 
 /* ---- the floor map (same picture as before) laid on the floor in front of the robot ---- */
 let mapAbort = null; const mapCv = document.createElement("canvas"), mapCx = mapCv.getContext("2d"); $("#flatMap").append(mapCv);   // the Map view shows this canvas itself
-async function mapStart() {
+async function mapStart(view = "line") {
   mapStop(); const ab = mapAbort = new AbortController();
   while (!ab.signal.aborted) {
     try {
-      const rd = (await fetch("/cam.mjpg?view=line&t=" + Date.now(), { signal: ab.signal })).body.getReader();
+      const rd = (await fetch("/cam.mjpg?view=" + view + "&t=" + Date.now(), { signal: ab.signal })).body.getReader();
       let buf = new Uint8Array(0);
       for (;;) {
         const { value, done } = await rd.read(); if (done) break;
@@ -1159,6 +1392,8 @@ function alerts() {
   if (ws?.readyState !== 1) a.push(["e", "The page lost the Raspberry Pi: reconnecting"]);
   else if (!G.stm) a.push(["e", "No data from the STM32"]);
   if (t && G.stm && t.vb >= 3000 && t.vb < 10500) a.push(["e", "Battery empty: stop and charge it"]); else if (t && G.stm && t.vb >= 3000 && t.vb < 11100) a.push(["w", "Battery low"]);
+  if (t?.sg?.st && G.stm) a.push(["e", gdWhy(t.sg)]); else if (t?.sg?.bl && G.stm) a.push(["e", "Servo current can't be measured: no servo protection"]);
+  if (t?.mg?.st && G.stm) a.push(["e", gmWhy(t.mg)]); else if (t?.mg?.bl && G.stm) a.push(["e", "Motor current can't be measured: no motor current limit"]);
   if (p?.throttled & 1) a.push(["e", "Raspberry Pi: 5 V supply too low"]); if (p?.temp > 80) a.push(["w", "Raspberry Pi is hot: it slows down"]);
   const h = a.map(([c, x]) => `<span class="${c}">${x}</span>`).join(""); if (h !== G.alH) { G.alH = h; $("#alerts").innerHTML = h; document.body.classList.toggle("trouble", h.includes('class="e"')); }
 }
@@ -1257,13 +1492,14 @@ function beat(t) {
 requestAnimationFrame(beat);
 /* the red plate behind the open tab slides to the next one */
 function railMark() { const b = document.querySelector("#rail button.sel"), m = $("#railSel"); if (b) { m.style.width = b.offsetWidth + "px"; m.style.height = b.offsetHeight + "px"; m.style.transform = `translate(${b.offsetLeft}px,${b.offsetTop}px)`; } }
-new ResizeObserver(railMark).observe($("#rail"));
+{ const o = new ResizeObserver(railMark); o.observe($("#rail")); document.querySelectorAll("#rail button").forEach(b => o.observe(b)); }      // the buttons grow when the font arrives
 document.querySelectorAll(".hp>i").forEach(i => i.style.setProperty("--d", (-Math.random() * 3.4).toFixed(2) + "s"));
 { let on = !matchMedia("(prefers-reduced-motion:reduce)").matches; try { const v = localStorage.getItem("htf_fx"); if (v) on = v === "1"; } catch (e) {} setFx(on); }
 /* sliders: the filled part follows the knob, also when the robot moves it */
 setInterval(() => document.querySelectorAll(`#s-${tab} input[type=range]`).forEach(i => { const p = ((i.value - i.min) / (i.max - i.min) * 100).toFixed(1) + "%"; if (i._p !== p) { i._p = p; i.style.setProperty("--p", p); } }), 120);
 $("#estop").addEventListener("click", () => banner("STOP", "sent to the robot"));
 
+{ let s = null; try { s = localStorage.getItem("htf_shop"); } catch (e) {} if (s) document.querySelector(`.subs[data-group="shop"] [data-sub="${s}"]`)?.click(); }
 { let t0 = location.hash.slice(1); if (!TABS.includes(t0)) try { t0 = localStorage.getItem("htf_tab"); } catch (e) {} openTab(t0, true);
   let v0 = null; try { v0 = localStorage.getItem("htf_lnview"); } catch (e) {} if (v0 && v0 !== "3d") document.querySelector(`#lineViews [data-v="${v0}"]`)?.click(); }
 connect();

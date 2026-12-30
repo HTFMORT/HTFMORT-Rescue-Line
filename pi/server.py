@@ -37,6 +37,7 @@ import audio
 import collect
 import dance
 import line
+import record
 
 HERE = pathlib.Path(__file__).resolve().parent
 log = logging.getLogger("panel")
@@ -343,8 +344,45 @@ class SerialLink:
 # --------------------------------------------------------------------------
 def screen_text(s, n):
     """Letters the robot's screen has (its fonts know ASCII only): "Café" -> "Cafe"."""
-    s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode()
+    s = str(s).replace("\u00b0", " deg").replace("\u00d7", "x")
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
     return " ".join("".join(c if c.isprintable() else " " for c in s).split())[:n].strip()
+
+
+# positions the touch screen, the party and the face need, in the order of poses.h
+SCREEN_POSES = (("shoulder_carry", "shoulder"), ("shoulder_pick", "shoulder"), ("claw_open", "claw_l"), ("claw_closed", "claw_l"),
+                ("claw_open", "claw_r"), ("claw_closed", "claw_r"), ("cam_line", "cam_tilt"))
+SCREEN_CAL = ("black", "green", "red", "silver", "camera", "tilt")      # in the order of the Calibrate page in ui.cpp
+CAL_WORD = {"black_ratio": "below x floor", "black_max_v": "max", "green_h": "hue", "green_s": "saturation", "green_v": "brightness",
+            "red_h": "hue", "red_s": "saturation", "red_v": "brightness", "silver_s": "saturation", "silver_hi": "below x floor",
+            "pitch_deg": "tilt", "roll_deg": "roll", "yaw_deg": "turn", "cam_x_mm": "side", "cam_h_mm": "height"}
+
+
+def poses_hash(v):
+    """The same number as Poses::hash() in the firmware."""
+    h = 7
+    for x in v:
+        h = (h * 31 + x + 2) % 30000
+    return h + 1
+
+
+def cal_text(what, d):
+    """What a calibration found, in the words of the page's Calibrate tab (app.js, CAL_TEXT) but shorter, and the values used now."""
+    say = {"black": lambda: f"{d['found_pct']} % of the line counts as black, {d['floor_pct']} % of the floor.",
+           "green": lambda: f"{d['squares']} square{'s' if d['squares'] > 1 else ''}, {d['found_pct']} % of the green passes, {d['false']} false spot{'' if d['false'] == 1 else 's'}.",
+           "red": lambda: f"Strip {d['strip'][0]} x {d['strip'][1]} mm, {d['found_pct']} % of it passes.",
+           "silver": lambda: f"Strip {d['deep_mm']} mm deep" + (", it shines." if d.get("shines") else "."),
+           "camera": lambda: f"The line measures {d['line_w_mm']} mm (tape: 20 to 24).",
+           "tilt": lambda: "Measured from the floor."}
+    warn = " ".join(w[:1].upper() + w[1:] + ("" if w.endswith("?") else ".") for w in d.get("warn") or [])
+    now = cal_values(d)
+    text = " ".join(x for x in (warn, say[what](), now) if x)
+    return text if len(text) <= 225 else warn or text
+
+
+def cal_values(d):
+    v = [f"{n} {' to '.join(map(str, d[k])) if isinstance(d[k], list) else d[k]}" for k, n in CAL_WORD.items() if k in d]
+    return "Now: " + ", ".join(v) + "." if v else ""
 
 
 class SimLink:
@@ -357,18 +395,29 @@ class SimLink:
         self.last_cmd = [0.0] * 4
         self.enc = [0.0] * 4
         self.sv = [-1] * 16
+        self.ch = [1, 7, 4, 3, 1]      # like servomap.cpp: channels of SERVO_IDS, 1 = start values, 2 = saved
         self.led = {"m": "off", "n": 60, "b": 80, "c": "ff5000"}
         self.sled_manual = {}
         self.yaw = 0.0
         self.tel_ms = 0
         self.t0 = time.time()
         self.dip = [0, 1, 0, 0]
+        self.amps = None               # SIMAMPS: servo current in mA, None = the usual few
+        self.g = {"st": 0, "lim": 2500, "sh": [0, 180, 0], "top": 0, "pk": 0, "tr": None, "ts": []}     # like guard.cpp
+        self.g_all, self.g_new, self.g_t = collections.deque(maxlen=20), [], 0.0
+        self.sl = [[0, 180, 0] for _ in range(4)]      # min, max, set of SERVO_IDS; the shoulder's is also g["sh"]
+        self.m = {"st": 0, "lim": 0, "top": 0, "pk": 0, "tr": None}      # current limit of the motors, 0 = off
+        self.m_all, self.m_amps, self.m_t = collections.deque(maxlen=20), None, 0.0     # SIMMOT: motor current in mA, None = the usual
         self.world = None              # camera.SimWorld, when the simulated camera runs: real heading
         self.sent = collections.deque(maxlen=400)      # lines without a reply (VIS, FC, FX ...), for tests
         self.fx = (0.0, 0, "35e0d0")   # until when, look, colour of the face
         self.gaze = (0.0, 0.0)
         self.song = {}                 # FM FK FV lines: the song the face dances to
         self.songs = ({}, -1)          # MU E lines: number of the list -> titles
+        self.po = [-1] * len(SCREEN_POSES)      # like poses.cpp: positions of the page, -1 = start value
+        self.sk = [100, 2, 55]         # slot machine: win chance, 360s, spin power
+        self.touch = 300               # lowest pressure of a touch
+        self.win_song = False          # MU J line: a song of the Pi is the music of the jackpot
         self.act = (0.0, [], [])       # "FA bench": start, [ms, fc, gy] and [ms, event], recorded with the firmware's own face (SIM_ACTS = a json file)
         self.acts = json.loads(pathlib.Path(os.environ["SIM_ACTS"]).read_text()) if os.environ.get("SIM_ACTS") else {}
         self.turn = None
@@ -442,11 +491,78 @@ class SimLink:
                 d = t - self.out[i]
                 self.out[i] = t if abs(d) <= step else self.out[i] + math.copysign(step, d)
                 self.enc[i] += self.out[i] * dt * 30
+            self._guard(now)
             self.yaw += (self.out[0] - self.out[1]) * dt * 0.9
             self.yaw = (self.yaw + 180) % 360 - 180
             if self.tel_ms and (now - last_tel) * 1000 >= self.tel_ms:
                 last_tel = now
                 self.on_push({"type": "tel", "data": self._tel()})
+
+    def _srv_ma(self):
+        return 0 if not self.relays[1] else self.amps if self.amps is not None else 40 + 90 * sum(1 for s in self.sv if s >= 0)
+
+    def _mot_ma(self):
+        return 0 if not self.relays[0] else self.m_amps if self.m_amps is not None else int(sum(abs(x) for x in self.out) * 12 + random.randint(0, 25))
+
+    def _mguard(self, ma):
+        """Current limit of the motors, the same rule: only the motor relay goes off, ARM switches it on again."""
+        m = self.m
+        if not self.relays[0]:
+            self.m_all.clear()
+            return
+        if m["st"]:
+            m["st"] = 0
+        self.m_all.append(ma)
+        held = sorted(self.m_all)[2] if len(self.m_all) == 20 else 0
+        m["top"], m["pk"] = max(m["top"], held), max(m["pk"], ma)
+        if m["lim"] and held > m["lim"]:
+            m["st"], m["tr"], self.relays[0], self.tgt, self.turn = 1, (held, m["lim"], time.time()), 0, [0.0] * 4, None
+            self.on_push({"type": "evt", "data": {"err": f"motor power cut: {held / 1000:.2f} A for 1 s, limit {m['lim'] / 1000:.2f} A", "mguard": 1}})
+
+    def _mguard_tel(self):
+        m = self.m
+        d = {"st": m["st"], "bl": 0, "lim": m["lim"], "held": sorted(self.m_all)[2] if len(self.m_all) == 20 else 0, "top": m["top"], "pk": m["pk"]}
+        return {**d, "tr": [*m["tr"][:2], int(time.time() - m["tr"][2])]} if m["st"] else d
+
+    def _guard(self, now):
+        """Servo protection, the same rule as guard.cpp: 18 of the 20 readings of the last second above the limit."""
+        g = self.g
+        if now - self.m_t >= .05:
+            self.m_t = now
+            self._mguard(self._mot_ma())
+        if not self.relays[1]:
+            self.g_all.clear()
+            g["was"] = 0
+            return
+        if not g.get("was"):
+            g["was"], g["st"] = 1, 0
+        if now - self.g_t < .05:
+            return
+        self.g_t, ma = now, self._srv_ma()
+        self.g_all.append(ma)
+        self.g_new.append(ma)
+        held = sorted(self.g_all)[2] if len(self.g_all) == 20 else 0
+        if g["st"]:
+            if g["st"] == 1 and held > 500:
+                g["st"], g["tr"], self.relays[1] = 2, (held, 500, now), 0
+                self._guard_say("servo power cut, relaxing did not help")
+            return
+        g["top"], g["pk"] = max(g["top"], held), max(g["pk"], ma)
+        if held > g["lim"]:
+            g["st"], g["tr"], g["ts"] = 1, (held, g["lim"], now), [[i, a] for i, a in enumerate(self.sv) if a >= 0]
+            self.sv = [-1] * 16
+            self.g_all.clear()
+            self._guard_say("servos relaxed")
+
+    def _guard_say(self, what):
+        a, b, _ = self.g["tr"]
+        self.on_push({"type": "evt", "data": {"err": f"{what}: {a / 1000:.2f} A for 1 s, limit {b / 1000:.2f} A", "guard": self.g["st"]}})
+
+    def _guard_tel(self):
+        g, new = self.g, self.g_new[-8:]
+        self.g_new = []
+        d = {"st": g["st"], "bl": 0, "lim": g["lim"], "held": sorted(self.g_all)[2] if len(self.g_all) == 20 else 0, "top": g["top"], "pk": g["pk"], "sh": g["sh"], "mem": 1, "ma": new}
+        return {**d, "tr": [*g["tr"][:2], int(time.time() - g["tr"][2])], "ts": g["ts"]} if g["st"] else d
 
     def _shake(self):
         """Tilt jitter (0.1 deg units): the tracks shake the robot while it moves, not when it stands."""
@@ -459,22 +575,21 @@ class SimLink:
 
     def _tel(self):
         ms = int((time.time() - self.t0) * 1000)
-        mot_a = sum(abs(x) for x in self.out) * 12 + random.randint(0, 25)
         led_ma = 0 if self.led["m"] == "off" else int(self.led["n"] * 25 * self.led["b"] / 255 * 0.6)
         return {
             "ms": ms, "vb": 12180 - ms // 2000 % 50, "src": "buck", "rl": self.relays,
-            "mot": {"ok": 1, "mv": 12150 if self.relays[0] else 0, "ma": int(mot_a) if self.relays[0] else 0},
+            "mot": {"ok": 1, "mv": 12150 if self.relays[0] else 0, "ma": self._mot_ma()},
             "srv": {"ok": 1, "mv": 6010 if self.relays[1] else 0,
-                    "ma": (40 + 90 * sum(1 for s in self.sv if s >= 0)) if self.relays[1] else 0},
+                    "ma": self._srv_ma()},
             "yb": 1 if self.relays[0] else 0,
             "out": [round(x) for x in self.out], "enc": [int(e) for e in self.enc],
             "imu": {"ok": 1, "yaw": int(self.imu_yaw() * 10), "pit": random.randint(-self._shake(), self._shake()),
                     "rol": random.randint(-self._shake(), self._shake()), "gz": int((self.out[0] - self.out[1]) * 9)},
-            "pca": 1, "sv": self.sv,
+            "pca": 1, "sv": self.sv, "sc": list(self.ch), "sg": self._guard_tel(), "sl": self.sl, "mg": self._mguard_tel(),
             "led": {**self.led, "ma": min(led_ma, 2500), **self._song_led()},
             "sled": 1 | 2 | sum(1 << i for i, v in self.sled_manual.items() if v),
             "dip": list(self.dip), "btn": 0, "err": {"i2c1": 0, "i2c2": 0, "fix1": 0, "fix2": 0, "crc": 0, "bad": 0}, "pi": 1,
-            "scr": 8, "mr": self.songs[1], **self._dance(), "pty": 0, "fc": self._face(), "gy": self._act()[2], "tc": 380 + int(40 * math.sin(ms / 60000)) + random.randint(-3, 3),
+            "scr": 10, "mr": self.songs[1], "po": poses_hash(self.po), "sk": list(self.sk), **self._dance(), "pty": 0, "fc": self._face(), "gy": self._act()[2], "tc": 380 + int(40 * math.sin(ms / 60000)) + random.randint(-3, 3),
         }
 
     async def request(self, cmd, retries=2):
@@ -518,6 +633,10 @@ class SimLink:
                     self.dip[i] = v
                     self.on_push({"type": "evt", "data": {"dip": i + 1, "v": v}})
                 return True, ""
+            if c == "SIMPOSE" and self.world:        # simulator only: robot at x y (mm), turned left by degrees
+                with self.world.lock:
+                    self.world.x, self.world.y, self.world.yaw = int(a[0]) / 1000, int(a[1]) / 1000, math.radians(int(a[2]))
+                return True, ""
             if c in ("STOP", "ESTOP") or (c == "DRIVE" and self.turn) or (c == "ARM" and a and a[0] == "0"):
                 if self.turn:
                     self.turn = None
@@ -543,8 +662,86 @@ class SimLink:
                 self.last_cmd[i] = now
                 return True, ""
             if c == "SERVO":
-                self.sv[int(a[0])] = int(float(a[1]))
+                if self.g["st"]:
+                    return False, "RELAXED_BY_THE_PROTECTION"
+                ch, deg = int(a[0]), int(float(a[1]))
+                lo, hi, _ = self.sl[self.ch.index(ch, 0, 4)] if ch in self.ch[:4] else (0, 180, 0)
+                self.sv[ch] = max(lo, min(hi, deg))
                 return True, ""
+            if c == "SIMAMPS":                   # simulator only: servo current in mA, -1 = normal again
+                self.amps = int(a[0]) if int(a[0]) >= 0 else None
+                return True, ""
+            if c == "SIMMOT":                    # simulator only: the same for the motors
+                self.m_amps = int(a[0]) if int(a[0]) >= 0 else None
+                return True, ""
+            if c == "GUARD":
+                w = a[0].upper() if a else ""
+                if w == "RESET":
+                    self.g["st"] = 0
+                    self.g_all.clear()
+                elif w == "ZERO":
+                    self.g["top"] = self.g["pk"] = 0
+                elif w == "LIMIT" and 500 <= int(a[1]) <= 10000:
+                    self.g["lim"] = int(a[1])
+                elif w == "MZERO":
+                    self.m["top"] = self.m["pk"] = 0
+                    return True, ""
+                elif w == "MOTOR" and (int(a[1]) == 0 or 1000 <= int(a[1]) <= 15000):
+                    self.m["lim"] = int(a[1])
+                    return True, ""
+                elif w:
+                    return False, "GUARD LIMIT 500..10000 | MOTOR 0 or 1000..15000 | RESET | ZERO | MZERO"
+                return True, json.dumps({k: self.g[k] for k in ("st", "lim", "top", "pk", "sh")})
+            if c == "SVLIM":
+                i = int(a[0])
+                if not 0 <= i <= 3:
+                    return False, "SVLIM <0-3> <min> <max> (0..180, at least 5 apart) | CLEAR"
+                if len(a) > 1 and a[1].upper() == "CLEAR":
+                    self.sl[i] = [0, 180, 0]
+                elif len(a) > 1:
+                    lo, hi = int(a[1]), int(a[2])
+                    if lo < 0 or hi > 180 or hi - lo < 5:
+                        return False, "SVLIM <0-3> <min> <max> (0..180, at least 5 apart) | CLEAR"
+                    self.sl[i] = [lo, hi, 1]
+                self.g["sh"] = self.sl[0]
+                return True, "%d %d%s" % (*self.sl[i][:2], "" if self.sl[i][2] else " not measured")
+            if c == "SHLIM":
+                if a and a[0].upper() == "CLEAR":
+                    self.g["sh"] = self.sl[0] = [0, 180, 0]
+                elif a:
+                    lo, hi = int(a[0]), int(a[1])
+                    if lo < 0 or hi > 180 or hi - lo < 5:
+                        return False, "SHLIM <min> <max> (0..180, at least 5 apart) | CLEAR"
+                    self.g["sh"] = self.sl[0] = [lo, hi, 1]
+                return True, "%d %d%s" % (*self.g["sh"][:2], "" if self.g["sh"][2] else " not measured")
+            if c == "POSES":
+                if a:
+                    v = [int(x) for x in a]
+                    if len(v) != len(self.po) or min(v) < -1 or max(v) > 180:
+                        return False, "POSES <arm up> <arm down> <claw L open> <closed> <claw R open> <closed> <camera on the line> (0..180, -1 = not saved)"
+                    self.po = v
+                return True, " ".join("%d" % x if x >= 0 else "?" for x in self.po)
+            if c == "SLOT":
+                if a:
+                    self.sk = [max(0, min(100, int(a[0]))), max(0, min(5, int(a[1]))), max(30, min(90, int(a[2])))]
+                return True, "%d %d %d" % tuple(self.sk)
+            if c == "TOUCHMIN":
+                if a and not 100 <= int(a[0]) <= 2000:
+                    return False, "TOUCHMIN 100..2000"
+                self.touch = int(a[0]) if a else self.touch
+                return True, str(self.touch)
+            if c == "SIMEVT":                    # simulator only: something is tapped on the touch screen
+                self.on_push({"type": "evt", "data": json.loads(cmd.split(None, 1)[1])})
+                return True, ""
+            if c == "SVCH":
+                if a:
+                    n = [int(x) for x in a]
+                    if len(n) != 4 or len(set(n)) != 4 or min(n) < 0 or max(n) > 15:
+                        return False, "SVCH <shoulder> <claw L> <claw R> <camera> (0..15)"
+                    if self.relays[1]:
+                        return False, "SERVO_POWER_IS_ON"
+                    self.ch, self.sv, self.g["ts"] = n + [2], [-1] * 16, []
+                return True, "%d %d %d %d %s" % (*self.ch[:4], ("not known (EEPROM)", "start values", "saved")[self.ch[4]])
             if c == "RELAX":
                 if a[0].upper() == "ALL":
                     self.sv = [-1] * 16
@@ -578,6 +775,8 @@ class SimLink:
             if c == "PARTY":
                 return True, ""
             if c == "JACKPOT":
+                if self.win_song:
+                    self.on_push({"type": "evt", "data": {"ui": "win"}})
                 return True, ("SPINNING" if self.relays[0] else "LIGHTS_ONLY_NOT_ARMED")
             if c == "IMUZERO":
                 await asyncio.sleep(1.0)
@@ -648,7 +847,7 @@ class SimLink:
                 self.act = (time.time(), a["rec"], [list(e) for e in a["evt"]])
             elif w[0] == "FM":
                 self.song = {} if w[1] == "-1" else {"no": 0, "at": 0.0, **self.song, "t": time.time(), "dance": int(w[1]), "c": [w[2], w[3]], "bpm": int(w[4]), "energy": int(w[5]),
-                                                     "leds": w[6] == "1", "seed": int(w[7])}
+                                                     "leds": w[6] in "12", "seed": int(w[7])}
             elif w[0] == "FK" and self.song:
                 self.song.update(no=int(w[1]), at=time.time() + int(w[2]) / 1000)
             elif w[0] == "FV" and self.song:
@@ -657,6 +856,8 @@ class SimLink:
                 L = self.songs[0] if self.songs[0].get("rev") == w[2] else {"rev": w[2]}
                 L[int(w[4])] = " ".join(w[6:])
                 self.songs = (L, int(w[2]) if len(L) == int(w[3]) + 1 else -1)
+            elif w[0] == "MU" and w[1] == "J":
+                self.win_song = int(w[2]) != 0
             elif w[0] == "FG":
                 self.gaze = (0.0, 0.0) if w[1] == "-1" else (int(w[1]) / 50 - 1, int(w[2]) / 50 - 1)
         except (IndexError, ValueError):
@@ -681,6 +882,9 @@ POSE_DEFAULTS = {
     # where the arm and claws stay while following the line (out of the camera's view, off the floor)
     "arm_line": {"servos": {"shoulder": 90, "claw_l": 90, "claw_r": 90}, "taught": False},
 }
+
+
+SERVO_IDS = ("shoulder", "claw_l", "claw_r", "cam_tilt")      # in the order of the firmware (servomap.h)
 
 
 def vision_defaults():
@@ -759,9 +963,12 @@ class Panel:
         self.screen_until = 0.0          # the robot's screen shows the camera page until then
         self.screen_msg = ("", 0.0)      # short message for the robot's screen
         self.screen_list = False         # True = the screen needs the list of songs again
-        self.green_busy = False          # green_calibrate() is measuring
+        self.screen_shows = False        # True = tell it the shows and the music of the jackpot now
+        self.screen_pic = 0              # Calibrate page of the screen: 0 = map, 1 = camera
+        self.green_busy = False          # a colour is being calibrated
         self.audio = None                # speaker (I2S amplifier on the Pi), started with the server
         self.shows = None                # song shows for the touch screen (shows.py)
+        self.servo_log = record.ServoLog(HERE / "logs")      # current of the servos while they have power
         self.eyes = None                 # what the face on the screen notices through the camera (see.py)
 
     # ---- helpers
@@ -770,6 +977,64 @@ class Panel:
             if s.get("id") == sid:
                 return int(s["ch"])
         return None
+
+    def _move_channels(self, want):
+        """want = {id: channel}. The last angle of a servo goes with it: its slider must not start where another servo was."""
+        moved = [(s, int(s["ch"]), int(want[s["id"]])) for s in self.cfg.get("servos", []) if s.get("id") in want and int(s["ch"]) != int(want[s["id"]])]
+        if not moved:
+            return ""
+        last = dict(self.sv_last)
+        for _, old, new in moved:
+            self.sv_last.pop(old, None)
+            self.sv_last.pop(new, None)
+        for s, old, new in moved:
+            s["ch"] = new
+            if old in last:
+                self.sv_last[new] = last[old]
+        self.save_config()
+        text = ", ".join(f"{s.get('name', s['id'])} CH{old} -> CH{new}" for s, old, new in moved)
+        log.info("servo channels: %s", text)
+        return text
+
+    def follow_channels(self, sc):
+        """The STM32 keeps the channels, because its touch screen and the limits of the shoulder need them without the Pi:
+        what it says counts. sc = one channel for each of SERVO_IDS, then 0 = it can't read them, 1 = start values, 2 = saved."""
+        if isinstance(sc, list) and len(sc) == 5 and sc[4]:
+            text = self._move_channels(dict(zip(SERVO_IDS, sc)))
+            if text:
+                self.push({"type": "log", "text": "Servo channels taken from the robot: " + text})
+
+    async def set_channels(self, req):
+        """Servos > Channels > Save. Nothing moves: the STM32 only takes them while the servos have no power."""
+        tel, sv = self.last_tel or {}, self.cfg.get("servos", [])
+        if time.time() - self.last_tel_time > 2:
+            return False, "the STM32 does not answer"
+        sc = tel.get("sc")
+        if not sc:
+            return False, "upload the new firmware to the STM32 first"
+        want = {**dict(zip(SERVO_IDS, sc)), **{s["id"]: int(s["ch"]) for s in sv}}
+        names = {s["id"]: s.get("name", s["id"]) for s in sv}
+        for k, v in req.items():
+            if k not in want or isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 15:
+                return False, f"bad channel for {k}: 0 to 15"
+            want[k] = v
+        used = {}
+        for k, v in want.items():
+            if v in used:
+                return False, f"{names.get(used[v], used[v])} and {names.get(k, k)} are both on CH{v}"
+            used[v] = k
+        if self.liner.active() or self.collector.active() or self.dance.on():
+            return False, "stop the robot first"
+        if (tel.get("rl") or [0, 0])[1]:
+            return False, "the servos have power: switch ARM off first"
+        ok, data = await self.link.request("SVCH " + " ".join(str(want[i]) for i in SERVO_IDS))
+        if not ok:
+            return False, "not saved: " + str(data or "no answer")
+        self._move_channels(want)
+        return True, ", ".join(f"{names[s['id']]} CH{s['ch']}" for s in sv)
+
+    def _servo_names(self):
+        return [(str(s.get("id") or f"ch{s['ch']}").replace(",", " "), int(s["ch"])) for s in self.cfg.get("servos", [])]
 
     def _migrate_real_robot(self):
         """One-off fixes of older config.json files on the real robot (not in the simulator,
@@ -807,6 +1072,8 @@ class Panel:
         if msg["type"] == "tel":
             self.last_tel = msg["data"]
             self.last_tel_time = time.time()
+            self.follow_channels(msg["data"].get("sc"))
+            self.servo_log.feed(msg["data"], self._servo_names(), "line" if self.liner.active() else "collect" if self.collector.active() else "dance" if self.dance.on() else "")
             for ch, a in enumerate(msg["data"].get("sv") or []):
                 if isinstance(a, (int, float)) and a >= 0:
                     self.sv_last[ch] = a
@@ -834,6 +1101,7 @@ class Panel:
     async def start_link(self, app):
         if self.args.sim:
             self.link = SimLink(self.push)
+            self.link.ch = [self.servo_ch(i) if self.servo_ch(i) is not None else d for i, d in zip(SERVO_IDS, self.link.ch)] + [2]
             log.info("SIMULATOR mode (no robot)")
         else:
             self.link = SerialLink(self.args.port, self.args.baud, self.push)
@@ -861,6 +1129,8 @@ class Panel:
         app["screen_status"] = asyncio.ensure_future(self.screen_status())
         app["face"] = asyncio.ensure_future(self.face_lines())
         app["screen_music"] = asyncio.ensure_future(self.screen_music())
+        app["screen_poses"] = asyncio.ensure_future(self.screen_poses())
+        app["screen_calib"] = asyncio.ensure_future(self.screen_calib())
         app["face_push"] = asyncio.ensure_future(self.face_push())
         app["net_status"] = asyncio.ensure_future(self.net_status())
         app["pi_status"] = asyncio.ensure_future(self.pi_status())
@@ -942,9 +1212,13 @@ class Panel:
         if op == "audio_play":
             if self.liner.active() and a.cfg["quiet_run"]:
                 return False, "quiet during a run"
-            return await loop.run_in_executor(None, a.play, req.get("kind", "song"), req.get("key", 0))
+            return await loop.run_in_executor(None, a.play, req.get("kind", "song"), req.get("key", 0), req.get("slot"))
         if op == "audio_sound":
             return await loop.run_in_executor(None, a.sound, str(req.get("name", "Test")))
+        if op == "audio_test":                            # the sync test: tock, tick and flash together
+            if req.get("on", True) and (self.liner.active() or self.collector.active()):
+                return False, "not during a run"
+            return await loop.run_in_executor(None, a.test, bool(req.get("on", True)))
         if op == "audio_next":
             return await loop.run_in_executor(None, a.next, -1 if req.get("back") else 1)
         if op == "audio_stop":
@@ -970,6 +1244,8 @@ class Panel:
             for k, v in (req.get("params") or {}).items():
                 if k == "volume":
                     a.cfg[k] = max(0, min(100, int(v)))
+                elif k == "sync":
+                    a.cfg[k] = max(-audio.SYNC, min(audio.SYNC, int(v)))
                 elif k in audio.DEFAULTS:
                     a.cfg[k] = bool(v)
             if not req.get("live"):                       # while the slider moves: not on the card yet
@@ -1008,6 +1284,7 @@ class Panel:
     async def stop_camera(self, app):
         if self.audio:
             self.audio.close()
+        self.servo_log.close()
         if self.eyes:
             self.eyes.running = False
         if self.cam:
@@ -1042,6 +1319,7 @@ class Panel:
             return {"ok": False, "status": self.cam_error or "camera disabled"}
         return {"ok": self.cam.ok, "status": self.cam.status, "fps": round(self.cam.fps_meas, 1),
                 "proc_ms": round(self.vision.proc_ms, 1) if self.vision else None,
+                **(self.vision.finder_info() if self.vision else {}),
                 "size": [self.cam.w, self.cam.h], "info": self.cam.info}
 
     # ---- the robot's own touch screen
@@ -1067,7 +1345,16 @@ class Panel:
         if self.eyes and ("say" in d or "snd" in d):
             self.eyes.heard(d)
         if d.get("estop") or d.get("v") and d.get("btn") or d.get("err"):
-            self.dance.off("stopped on the robot", quiet=bool(d.get("estop")))
+            self.dance.off("servos relaxed by the protection" if d.get("guard") else "stopped on the robot", quiet=bool(d.get("estop") or d.get("guard")))
+        if d.get("guard"):                       # servo protection: without the arm no ball can be collected
+            log.warning("servo protection: %s", d.get("err"))
+            if self.collector.active():
+                asyncio.ensure_future(self.collector.abort("the servo protection has relaxed the servos"))
+        if d.get("mguard"):                      # current limit of the motors: nothing can drive on until he presses ARM
+            log.warning("motor protection: %s", d.get("err"))
+            asyncio.ensure_future(self.liner.stop("the current limit has switched the motors off"))
+            if self.collector.active():
+                asyncio.ensure_future(self.collector.abort("the current limit has switched the motors off"))
         if "turn" in d:
             self.liner.on_event(d)
         if d.get("dip") == 1:
@@ -1076,13 +1363,18 @@ class Panel:
             asyncio.ensure_future(self.screen_run())
         if ui == "cam":
             self.screen_until = time.time() + 3.0 if d.get("on") else 0.0
-            self.screen_view = "line" if d.get("view") == "line" else "overlay"
+            self.screen_view = d["view"] if d.get("view") in ("line", "cal") else "overlay"
+            self.screen_pic = d.get("pic", 0)
         elif ui == "collect":
             asyncio.ensure_future(self.screen_collect())
         elif ui == "abort":
             asyncio.ensure_future(self.collector.abort("stopped from the robot screen"))
         elif ui == "mus":
             asyncio.ensure_future(self.screen_song(d))
+        elif ui == "cal":
+            asyncio.ensure_future(self.screen_cal_tap(d))
+        elif ui in ("win", "lose"):
+            asyncio.ensure_future(self.jackpot_play(ui))
         if d.get("estop"):
             asyncio.ensure_future(self.collector.abort("STOP on the robot"))
             asyncio.ensure_future(self.liner.stop("STOP on the robot"))
@@ -1096,8 +1388,11 @@ class Panel:
         return L, zlib.crc32(repr(L).encode()) % 30000 + 1
 
     async def screen_music(self):
-        """MU S = what the speaker plays (every second and when it changes), MU E = the list, when the screen has another one ("mr")."""
-        last, t_last, t_list = None, 0.0, 0.0
+        """MU S = what the speaker plays (every second and when it changes), MU E = the list, when the screen has another one ("mr"),
+        MU V = the songs with a show (Arcade > Party there), MU J and MU L = the win song and the lose song of the slot machine,
+        MU X = are they chosen with their video, and which of these videos plays now (1 = win, 2 = lose)."""
+        films, x_last = set(), ""
+        last, t_last, t_list, t_show, loop = None, 0.0, 0.0, 0.0, asyncio.get_running_loop()
         while True:
             await asyncio.sleep(0.15)
             tel = self.last_tel or {}
@@ -1122,6 +1417,21 @@ class Panel:
                 if key != last or now - t_last > 1.0:
                     last, t_last = key, now
                     self.link.send_line(f"MU S {state} {int(pos)} {round(tr['len']) if tr else 0} {a.cfg['volume']} {flags} {idx} {name}".rstrip())
+                slot = tr.get("slot") if tr and not a.paused else None
+                x = f"MU X {int(self.slot_film('win', films))} {int(self.slot_film('lose', films))} {(1 if slot[0] == 'win' else 2) if slot and slot[1] else 0}"
+                if tel.get("scr", 0) >= 10 and x != x_last:
+                    x_last = x
+                    self.link.send_line(x)
+                if tel.get("scr", 0) >= 9 and (now - t_show > 3.0 or self.screen_shows) and not self.liner.active():
+                    t_show, self.screen_shows = now, False
+                    at = {i: n for n, (_, k, i, _) in enumerate(L) if k == "file"}
+                    S = await loop.run_in_executor(None, self.shows.list) if self.shows else []
+                    v = [at[x["name"]] * 2 + bool(x["video"]) for x in sorted(S, key=lambda x: not x["video"]) if x["name"] in at][:32]
+                    self.link.send_line(" ".join(map(str, ["MU V", rev, len(v), *v])))
+                    films, x_last = {x["name"] for x in S if x["video"]}, ""       # MU X once more, with the next round
+                    for c, w in (("J", "win"), ("L", "lose")):
+                        k = self.jackpot_song(w)
+                        self.link.send_line(f"MU {c} {at.get(k, -2) + 1 if k else 0} {screen_text(a.title(k), 40) if k else ''}".rstrip())
             except Exception as e:
                 log.warning("screen music: %s", e)
                 await asyncio.sleep(1)
@@ -1137,6 +1447,13 @@ class Panel:
                 await self.audio_op("audio_set", {"params": {"volume": int(d.get("v", 40))}})
             elif do == "stop":
                 a.stop()
+            elif do in ("win", "lose"):                           # Arcade > Jackpot: 0 = Tetris / funeral march, else one of his own songs
+                L, rev = self.screen_songs()
+                i = int(d.get("v", 0)) - 1
+                if i >= 0 and (d.get("r") != rev or i >= len(L) or L[i][1] != "file"):
+                    self.screen_list = self.screen_shows = True
+                else:
+                    self.set_jackpot(L[i][2] if i >= 0 else "", do, bool(d.get("f")))
             elif self.liner.active() and a.cfg["quiet_run"]:
                 self.screen_msg = ("quiet during a run", time.time())
             elif do == "song":
@@ -1152,6 +1469,142 @@ class Panel:
                 await self.audio_op("audio_next", {"back": do == "prev"})
         except Exception as e:
             log.warning("music on the screen: %s", e)
+
+    # ---- music of the slot machine: "" = Tetris (win) and the funeral march (lose) on the buzzer, else one of his own songs on the speaker,
+    #      or the video of that song's show: on the robot's screen, with its sound
+    SLOT_SONG = {"win": ("song", "Tetris"), "lose": ("lose", "Funeral march")}
+
+    def jackpot_song(self, which="win"):
+        k = (self.cfg.get("jackpot") or {}).get(self.SLOT_SONG[which][0]) or ""
+        return k if self.audio and k in self.audio.meta else ""       # deleted: the buzzer's tune
+
+    def slot_film(self, which, films):
+        """Is it the video that he wants? films: the songs that have one (without it the song plays alone)."""
+        return bool((self.cfg.get("jackpot") or {}).get(self.SLOT_SONG[which][0] + "_video")) and self.jackpot_song(which) in films
+
+    async def films(self):
+        """The songs whose show has a video."""
+        S = await asyncio.get_running_loop().run_in_executor(None, self.shows.list) if self.shows else []
+        return {x["name"] for x in S if x["video"]}
+
+    def song_show(self, h):
+        """The show of the song that is heard now (shows.py). The slot machine's music: only the video, or the song without it, as he has chosen."""
+        if not (h and h[2] and h[5] and self.shows and self.last_tel["scr"] >= 7):
+            return None
+        show, tr = self.shows.get(h[5]), self.audio.track
+        slot = tr.get("slot") if tr and tr["id"] == h[5] and not self.audio.paused else None
+        if slot and show and show.video:
+            return show.film() if slot[1] else None
+        return show
+
+    def set_jackpot(self, key, which="win", video=False):
+        if key and not (self.audio and key in self.audio.meta):
+            return False, "no such song"
+        k = self.SLOT_SONG[which][0]
+        self.cfg.setdefault("jackpot", {}).update({k: str(key or ""), k + "_video": bool(key and video)})
+        self.save_config()
+        self.screen_shows = True
+        return True, self.audio.title(key) if key else self.SLOT_SONG[which][1]
+
+    async def jackpot_play(self, which="win"):
+        """The slot machine has won or lost and leaves the music to the Pi. (Without the song the robot plays its own tune after 2.5 s.)"""
+        k = self.jackpot_song(which)
+        if not k or self.liner.active():
+            return False, "no song"
+        tr = self.audio.track
+        if which == "lose" and tr and not tr.get("slot"):
+            return True, "your music goes on"                         # he listens to something: losing doesn't stop it
+        ok, why = await self.audio_op("audio_play", {"kind": "file", "key": k, "slot": (which, self.slot_film(which, await self.films()))})
+        if not ok:
+            log.warning("%s song of the slot machine: %s", which, why)
+        return ok, why
+
+    # ---- positions saved on the page: the touch screen, the party and the face use them too, also without the Pi
+    def pose_values(self):
+        v = []
+        for name, sid in SCREEN_POSES:
+            p = self.cfg["poses"].get(name) or {}
+            d = (p.get("servos") or {}).get(sid) if p.get("taught") else None
+            v.append(max(0, min(180, int(d))) if isinstance(d, (int, float)) else -1)
+        return v
+
+    async def screen_poses(self):
+        """The robot tells a number made from the positions it has ("po"). Another number than ours: send them again. Nothing moves."""
+        while True:
+            await asyncio.sleep(0.3)
+            po = (self.last_tel or {}).get("po")
+            if self.link is None or po is None or time.time() - self.last_tel_time > 1.5 or self.liner.active() or self.collector.active():
+                continue
+            v = self.pose_values()
+            if po == poses_hash(v):
+                continue
+            try:
+                ok, data = await self.link.request("POSES " + " ".join(map(str, v)), retries=1)
+                if ok:
+                    self.push({"type": "log", "text": "The touch screen has the saved positions now"})
+                else:
+                    log.warning("positions for the touch screen: %s", data)
+            except Exception as e:
+                log.warning("positions for the touch screen: %s", e)
+            await asyncio.sleep(2.0)                              # the next telemetry line has the new number
+
+    # ---- Calibrate on the robot's screen: the same as the page's Calibrate tab
+    def screen_cal_open(self):
+        return self.screen_view == "cal" and time.time() <= self.screen_until
+
+    async def screen_calib(self):
+        """CL S = what is seen right now, CL K = when each thing was calibrated. Only while the screen shows that page."""
+        sent, t_sent, loop = None, 0.0, asyncio.get_running_loop()
+        while True:
+            await asyncio.sleep(0.4)
+            if self.link is None or not self.screen_cal_open():
+                sent = None
+                continue
+            try:
+                c, see = self.cfg["line"], self.liner.info()["see"] or {}
+                n = await loop.run_in_executor(None, self.vision.line_length) if see.get("line") and hasattr(self.vision, "line_length") else None      # {"mm", "to"} or None
+                self.link.send_line("CL S %d %s" % (bool(c.get("cal_straight", True)), " ".join(str(int(bool(see.get(k)))) for k in ("line", "green", "red", "silver"))) +
+                                    " %d %d" % ((round(n["mm"]), {"crossing": 1, "end": 2, "view": 3}.get(n.get("to"), 0)) if n else (-1, 0)))
+                K = []
+                for i, w in enumerate(SCREEN_CAL[:5]):
+                    k = self.cfg.get("calib", {}).get(w)
+                    if not k:
+                        K.append(f"CL K {i} 0 0 not yet")
+                        continue
+                    t = time.localtime(k["t"])
+                    st, text = (3, "old values") if k.get("undone") else (2, "by hand") if any(c.get(q) != v for q, v in k["now"].items()) else \
+                        (1, f"{t.tm_mday} {time.strftime('%b %H:%M', t)}")
+                    K.append(f"CL K {i} {st} {int(bool(k.get('old')))} {text}")
+                if K != sent or time.time() - t_sent > 2:
+                    sent, t_sent = K, time.time()
+                    for x in K:
+                        self.link.send_line(x)
+            except Exception as e:
+                log.warning("calibration on the screen: %s", e)
+
+    async def screen_cal_tap(self, d):
+        if "bent" in d:
+            await self.op({"op": "line_set", "params": {"cal_straight": bool(d["bent"])}})
+            return
+        what = d.get("do") or d.get("undo")
+        if what not in SCREEN_CAL:
+            return
+        try:
+            if d.get("do"):
+                ok, data = await self.calibrate({"what": what})
+                r = json.loads(data) if ok else {}
+                kind, text = (2 if r.get("warn") else 1, cal_text(what, r)) if ok else (0, data)
+            else:
+                ok, data = self.cal_undo(what)
+                kind, text = (3, cal_values(json.loads(data))) if ok else (0, data)
+        except Exception as e:
+            log.exception("calibration from the screen")
+            kind, text = 0, str(e)
+        text = str(text)
+        line = f"CL R {SCREEN_CAL.index(what)} {kind} {screen_text(text[:1].upper() + text[1:], 225)}"
+        self.link.send_line(line)
+        await asyncio.sleep(0.6)
+        self.link.send_line(line)                                 # twice: a lost line would look like no answer (the screen shows it once)
 
     async def screen_run(self):
         if self.liner.active():
@@ -1174,13 +1627,18 @@ class Panel:
         ok, why = await self.collector.start(targets[0]["id"], "collect")
         self.screen_msg = ("collecting #%d" % targets[0]["id"] if ok else why, time.time())
 
-    def screen_map(self):
+    def screen_map(self, cal=False):
         """Floor map for the screen's Line page: 0.35 px per mm, 140 px = 400 mm wide, the bottom row is the
-        robot's front edge (150 mm ahead of the turning centre), where the screen draws the robot to scale."""
+        robot's front edge (150 mm ahead of the turning centre), where the screen draws the robot to scale.
+        cal: for its Calibrate page, with everything that counts as green or red."""
         import cv2
         import numpy as np
         v, L, k = self.vision, self.cfg["line"], 0.35
-        img = v.line.render((v.overlay_info() or {}).get("line_draw"), scale=2)
+        draw = dict((v.overlay_info() or {}).get("line_draw") or {}, colours=cal)
+        if cal and hasattr(v.line, "ruler"):                  # how long the line in view is
+            p = v.snapshot() or {}
+            draw["ruler"] = v.line.ruler(p.get("bgr"), p.get("K"), p.get("seq"))
+        img = v.line.render(draw, scale=2)
         img[:18] = (16, 9, 24)                                # its text strip: unreadable at this size
         y0 = L["map_y0_mm"] + 136 - L.get("cam_y_mm", 136)
         w, h = round(2 * L.get("map_x_mm", 200) * k), round((L["map_y1_mm"] - L["map_y0_mm"]) * k)
@@ -1200,7 +1658,7 @@ class Panel:
         while True:
             cc = self.cfg["camera"]
             await asyncio.sleep(1.0 / max(1, cc.get("screen_fps", 4)))
-            want = self.screen_view == "line" and time.time() <= self.screen_until and not self.collector.active()
+            want = self.screen_view in ("line", "cal") and time.time() <= self.screen_until and not self.collector.active()
             if want and not self.liner.preview and self.vision:
                 self.liner.set_preview(True)
                 mine = True
@@ -1211,11 +1669,13 @@ class Panel:
                 continue
             size = (int(cc.get("screen_w", 192)), int(cc.get("screen_h", 144)))
             try:
-                if self.screen_view == "line":
+                if self.screen_view == "line" or self.screen_view == "cal" and not self.screen_pic:
                     if (self.vision.snapshot() or {}).get("line") is None:
                         continue
-                    jpg = await loop.run_in_executor(None, self.screen_map)
+                    jpg = await loop.run_in_executor(None, self.screen_map, self.screen_view == "cal")
                 else:
+                    if self.screen_view == "cal":             # small beside the buttons
+                        size = (140, 105)
                     jpg = await loop.run_in_executor(None, self.vision.render, "overlay", False,
                                                      int(cc.get("screen_quality", 50)), size)
                 self.link.send_preview(jpg)
@@ -1372,7 +1832,7 @@ class Panel:
                 if dancer and self.audio:
                     busy = self.liner.active() or self.collector.active() or self.green_busy
                     h = self.audio.heard() if not busy and self.last_tel.get("scr", 0) >= 6 else None
-                    show = self.shows.get(h[5]) if h and h[2] and h[5] and self.shows and self.last_tel["scr"] >= 7 else None
+                    show = self.song_show(h)
                     if show and runner is None:
                         import shows
                         runner = shows.Runner()
@@ -1492,6 +1952,8 @@ class Panel:
         pic = request.match_info.get("pic", "")
         if name and not pic and _re.fullmatch(r"line_\d{8}_\d{6}\.csv", name) and (d / name).is_file():
             return web.FileResponse(d / name, headers={"Content-Type": "text/csv; charset=utf-8"})
+        if name and not pic and _re.fullmatch(r"servo_(runs|\d{8}_\d{6})\.csv", name) and (d / name).is_file():
+            return web.FileResponse(d / name, headers={"Content-Type": "text/csv; charset=utf-8", **NO_CACHE})
         if name and pic and _re.fullmatch(r"line_\d{8}_\d{6}", name) and _re.fullmatch(r"[\w.-]+\.jpg", pic) \
                 and (d / name / pic).is_file():
             return web.FileResponse(d / name / pic)
@@ -1504,6 +1966,7 @@ class Panel:
                 return web.Response(text=record.PLAYER, content_type="text/html", headers=NO_CACHE)
         if name:
             raise web.HTTPNotFound()
+        amp = lambda x: f"{int(x) / 1000:.2f} A" if x.isdigit() else "--"
         runs = sorted(d.glob("line_*.csv"), reverse=True)[:100] if d.is_dir() else []
         rows = []
         for f in runs:
@@ -1519,7 +1982,12 @@ class Panel:
                 "<title>HTFMORT run logs</title><style>@font-face{font-family:CP;font-weight:600;src:url(/game/chakra-petch-latin-600-normal.woff2)}"
                 "body{font:600 15px CP,system-ui;margin:16px;background:#12060a;color:#f3e9e2}"
                 "a{color:#3fe6d4}td{padding:6px 10px;border-bottom:1px solid #4a1a24;vertical-align:top}</style>"
-                "<h2>Run logs (newest first)</h2><table>" + "".join(rows) + "</table>")
+                "<h2>Run logs (newest first)</h2><table>" + "".join(rows) + "</table>"
+                "<h2 id=servo>Servo current (one log from ARM to disarm)</h2><table>"
+                "<tr><td>log</td><td>length</td><td>highest for 1 s</td><td>highest peak</td><td>limit</td><td>protection</td></tr>"
+                + "".join(f'<tr><td><a href="/logs/{_h.escape(f)}">{_h.escape(f)}</a></td><td>{_h.escape(s)} s</td><td>{amp(a)}</td><td>{amp(b)}</td>'
+                          f'<td>{amp(c)}</td><td>{_h.escape({"no": "did not fire"}.get(e, e))}</td></tr>' for f, s, a, b, c, e in self.servo_log.runs())
+                + "</table>")
         return web.Response(text=page, content_type="text/html")
 
     async def game_file(self, request):
@@ -1642,6 +2110,78 @@ class Panel:
             log_f.close()
             log.info("record: %d frames in %s", self.rec["n"], d)
 
+    # ---- Calibration page. Every calibration keeps the values it replaced (config "calib"), for Undo.
+    CAL_KEYS = {"camera": ("pitch_deg", "roll_deg", "yaw_deg", "cam_x_mm", "cam_h_mm"),
+                "black": ("black_ratio", "black_max_v"), "green": ("green_h", "green_s", "green_v"),
+                "red": ("red_h", "red_s", "red_v"), "silver": ("silver_s", "silver_hi"), "way": ("enc_mm",)}
+
+    def _cal_save(self, what, res, how=""):
+        """Take the measured values over, remember when, how and what was there before."""
+        c = self.cfg["line"]
+        keys = self.CAL_KEYS[what]
+        old = {k: copy.deepcopy(c[k]) for k in keys if k in c}
+        c.update({k: copy.deepcopy(res[k]) for k in keys if k in res})
+        self.cfg.setdefault("calib", {})[what] = {"t": round(time.time()), "how": how, "old": old,
+                                                  "now": {k: copy.deepcopy(c[k]) for k in keys if k in c}}
+        if self.vision:
+            self.vision.line.set_cfg(c)
+        self.save_config()
+        log.info("calibrated %s %s: %s -> %s", what, how, old, self.cfg["calib"][what]["now"])
+        return True, json.dumps({**res, "old": old})
+
+    def cal_undo(self, what):
+        """Back to the values from before the last calibration. Pressed again: forward again."""
+        k = self.cfg.get("calib", {}).get(what)
+        if self.liner.active():
+            return False, "stop the run first"
+        if not k or not k.get("old"):
+            return False, "nothing to undo"
+        c = self.cfg["line"]
+        now = {q: copy.deepcopy(c[q]) for q in k["old"] if q in c}
+        c.update(copy.deepcopy(k["old"]))
+        k.update(old=now, now=copy.deepcopy(k["old"]), undone=not k.get("undone"))
+        if self.vision:
+            self.vision.line.set_cfg(c)
+        self.save_config()
+        return True, json.dumps(k["now"])
+
+    async def calibrate(self, req):
+        """{"what": camera | tilt | black | green | red | silver}, or {"what": "way", "counts": n, "mm": mm}."""
+        what = req.get("what")
+        if self.liner.active():
+            return False, "stop the run first"
+        if what == "way":
+            try:
+                n, mm = abs(int(req.get("counts"))), float(req.get("mm"))
+            except (TypeError, ValueError):
+                return False, "type how many mm it drove"
+            if not 200 <= mm <= 5000:
+                return False, "drive between 200 and 5000 mm (1000 is good)"
+            k = mm / n if n else 0
+            if not 0.04 <= k <= 0.18:
+                return False, f"{n} counts for {mm:.0f} mm can't be right (about {mm / 0.0859:.0f} expected): press Start here, drive, then save"
+            return self._cal_save("way", {"enc_mm": round(k, 5), "counts": n, "mm": mm, "warn": []})
+        if what == "camera":
+            return await self.line_calibrate(req.get("line_w_mm"))
+        if what not in ("tilt", "black", "green", "red", "silver"):
+            return False, f"unknown calibration {what}"
+        if not self.vision:
+            return False, "no camera"
+        if self.green_busy:
+            return False, "a calibration is still running"
+        if what == "tilt":
+            return await self._cal_shot("camera", "calibrate_floor", "tilt", depth=True)
+        return await self._cal_colour(what)
+
+    async def _cal_shot(self, what, fn, how="", depth=False):
+        s = self.vision.snapshot()
+        if s is None or s.get("K") is None:
+            return False, "no camera frame"
+        lv = self.vision.line
+        lv.set_cfg(self.cfg["line"])
+        ok, why, res = await asyncio.get_running_loop().run_in_executor(None, getattr(lv, fn), s["depth" if depth else "bgr"], s["K"])
+        return self._cal_save(what, res, how) if ok else (False, why)
+
     async def line_calibrate(self, line_w_mm=None):
         """Robot centred on a straight line, pointing along it: measure the camera angles."""
         if not self.vision:
@@ -1662,39 +2202,24 @@ class Panel:
         lv = self.vision.line
         lv.set_cfg(self.cfg["line"])
         ok, why, res = await loop.run_in_executor(None, lv.calibrate_straight, s["bgr"], s["K"],
-                                                  float(line_w_mm) if line_w_mm else None, s.get("depth"))
-        if not ok:
-            return False, why
-        for k in ("pitch_deg", "roll_deg", "yaw_deg", "cam_x_mm", "cam_h_mm"):
-            if k in res:
-                self.cfg["line"][k] = res[k]
-        lv.set_cfg(self.cfg["line"])
-        self.save_config()
-        return True, json.dumps(res)
+                                                  float(line_w_mm) if line_w_mm else None, s.get("depth"),
+                                                  bool(self.cfg["line"].get("cal_straight", True)))
+        return self._cal_save("camera", res, "line") if ok else (False, why)
 
-    async def green_calibrate(self):
-        """Green square(s) in view: set green_h / green_s / green_v from their colour and the floor's.
+    async def _cal_colour(self, what):
+        """A colour in view (black, green, red, silver): set its limits from its own colour and the floor's.
         With Lights on, the LED strip is switched to the run light while measuring."""
-        if not self.vision:
-            return False, "no camera"
-        if self.liner.active():
-            return False, "stop the run first"
         c = self.cfg["line"]
         saved = None
         self.green_busy = True                              # the LEDs don't dance now
-        if c.get("lights") and self.link:
-            saved = dict((self.last_tel or {}).get("led") or {})
-            r, g, b = (int(x) for x in c.get("light_rgb", [255, 255, 255]))
-            for cmd in (f"LED {r} {g} {b}", "LEDMODE solid", f"LEDBRI {int(c.get('light_bri', 160))}"):
-                await self.link.request(cmd, retries=0)
-            await asyncio.sleep(0.8)                    # the camera's exposure settles
         try:
-            s = self.vision.snapshot()
-            if s is None or s.get("K") is None:
-                return False, "no camera frame"
-            lv = self.vision.line
-            lv.set_cfg(c)
-            ok, why, res = await asyncio.get_running_loop().run_in_executor(None, lv.calibrate_green, s["bgr"], s["K"])
+            if c.get("lights") and self.link:
+                saved = dict((self.last_tel or {}).get("led") or {})
+                r, g, b = (int(x) for x in c.get("light_rgb", [255, 255, 255]))
+                for cmd in (f"LED {r} {g} {b}", "LEDMODE solid", f"LEDBRI {int(c.get('light_bri', 160))}"):
+                    await self.link.request(cmd, retries=0)
+                await asyncio.sleep(0.8)                    # the camera's exposure settles
+            return await self._cal_shot(what, "calibrate_" + what)
         finally:
             self.green_busy = False
             if saved is not None:
@@ -1706,12 +2231,6 @@ class Panel:
                 await self.link.request(f"LEDMODE {saved.get('m', 'off')}", retries=0)
                 if "b" in saved:
                     await self.link.request(f"LEDBRI {int(saved['b'])}", retries=0)
-        if not ok:
-            return False, why
-        c["green_h"], c["green_s"], c["green_v"] = list(res["green_h"]), res["green_s"], res["green_v"]
-        lv.set_cfg(c)
-        self.save_config()
-        return True, json.dumps(res)
 
     async def snap_file(self, request):
         name = pathlib.Path(request.match_info["name"]).name
@@ -1726,6 +2245,12 @@ class Panel:
         c = self.cfg
         if op == "dance":
             return await self.dance.set(req.get("tracks"), req.get("arm"))
+        if op == "jackpot_song":                          # "" = Tetris, or the funeral march for "which": "lose"
+            if req.get("video") and str(req.get("song")) not in await self.films():
+                return False, "that song has no video"
+            return self.set_jackpot(str(req.get("song") or ""), "lose" if req.get("which") == "lose" else "win", bool(req.get("video")))
+        if op == "jackpot_lose":                          # lost on the page's slot machine
+            return await self.jackpot_play("lose")
         if op == "dance_alive":
             self.dance.alive = time.monotonic()
             return True, ""
@@ -1805,6 +2330,8 @@ class Panel:
                     c.setdefault(sec, {})[key] = max(lo, min(hi, int(v)))
             self.save_config()
             return True, ""
+        if op == "servo_ch":
+            return await self.set_channels(req.get("ch") or {})
         if op == "pose_go":
             if self.collector.active():
                 return False, "busy"
@@ -1901,7 +2428,8 @@ class Panel:
             return True, ""
         if op == "line_defaults":
             keep = {k: c["line"][k] for k in ("cam_x_mm", "cam_y_mm", "cam_h_mm", "pitch_deg", "roll_deg",
-                                              "yaw_deg", "map_y0_mm", "map_y1_mm", "mask_y_mm", "front_mm")
+                                              "yaw_deg", "map_y0_mm", "map_y1_mm", "mask_y_mm", "front_mm",
+                                              "enc_mm", "cal_straight")
                     if k in c["line"]}
             c["line"] = copy.deepcopy(line.DEFAULTS)
             c["line"].update(keep)
@@ -1915,13 +2443,55 @@ class Panel:
         if op == "line_calibrate":
             return await self.line_calibrate(req.get("line_w_mm"))
         if op == "green_calibrate":
-            return await self.green_calibrate()
+            return await self.calibrate({"what": "green"})
+        if op == "calibrate":
+            return await self.calibrate(req)
+        if op == "cal_undo":
+            return self.cal_undo(req.get("what"))
         if op == "sim_reset" and self.world:
             await self.liner.stop("world reset")
             await self.collector.abort("world reset")
             self.world.reset(req.get("scenario", "spread"))
             return True, ""
         return False, f"unknown op {op}"
+
+    # ---- SHUTDOWN typed in the page's console: switches the Raspberry Pi off (the STM32 never gets this word)
+    async def shutdown(self):
+        """Everything that moves stops first. The servos keep their power: nobody may be holding the arm."""
+        log.info("SHUTDOWN from the page")
+
+        async def quiet():
+            self.dance.off("the Raspberry Pi switches off", quiet=True)
+            await self.liner.stop("the Raspberry Pi switches off")
+            await self.collector.abort("the Raspberry Pi switches off")
+            if self.rec_task and not self.rec_task.done():
+                await self.record(False)
+            await self.link.request("STOP")
+        try:
+            await asyncio.wait_for(quiet(), 3.5)          # whatever hangs: the Pi goes off anyway
+        except Exception as e:
+            log.warning("SHUTDOWN: stopping first did not work: %r", e)
+        if self.args.sim:
+            return True, "simulator: nothing is switched off"
+        asyncio.ensure_future(self._power_off())
+        armed = any((self.last_tel or {}).get("rl") or []) and time.time() - self.last_tel_time < 2
+        return True, ("The Raspberry Pi switches off. Cut the battery when its light is steady red."
+                      + (" Still armed: hold the arm then, it goes loose." if armed else ""))
+
+    async def _power_off(self):
+        await asyncio.sleep(0.5)                          # the page gets its answer first
+        why = ""
+        try:
+            p = await asyncio.create_subprocess_exec("sudo", "-n", "/usr/bin/systemctl", "poweroff",
+                                                     stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+            _, err = await p.communicate()
+            if p.returncode:
+                why = err.decode(errors="replace").strip() or f"code {p.returncode}"
+        except OSError as e:
+            why = str(e)
+        if why:
+            log.error("SHUTDOWN failed: %s", why)
+            self.push({"type": "log", "text": f"ERR SHUTDOWN: the Raspberry Pi is still ON, don't cut the battery ({why})"})
 
     async def ws(self, request):
         ws = web.WebSocketResponse(heartbeat=5)
@@ -1952,6 +2522,11 @@ class Panel:
                 if not cmd:
                     continue
                 word = cmd.split(" ")[0].upper()
+                if cmd.upper() == "SHUTDOWN":                            # the Pi itself, not the STM32
+                    ok, data = await self.shutdown()
+                    await ws.send_str(json.dumps({"type": "reply", "id": req.get("id"), "cmd": cmd,
+                                                  "ok": bool(ok), "data": data}))
+                    continue
                 if word == "ESTOP":
                     stop = asyncio.ensure_future(self.link.estop())      # first, then the rest
                     self.dance.off("STOP", quiet=True)

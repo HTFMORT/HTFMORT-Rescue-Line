@@ -207,6 +207,11 @@ void update(bool allowShow) {
   uint32_t now = millis();
   bool beat = wantBeat();
   if (beat != beatOn) { beatOn = beat; dirty = true; }       // the song starts or is over: back to the chosen mode
+  if (beatOn && Beat::test()) {      // sync test: buzzer and strip on the beat, without waiting for the next picture
+    static int was = -1;
+    if (Beat::count() != was && Beat::sinceBeat() < .05f) { beep(2700, 12); lastFrame = now - 1000; }
+    was = Beat::count();
+  }
   bool animated = beatOn || (mode_ != OFF && mode_ != SOLID);
   if (Strip::ready() && Strip::lost()) dirty = true;
   if (!dirty && !animated) return;

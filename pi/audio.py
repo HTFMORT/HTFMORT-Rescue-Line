@@ -18,6 +18,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import wave
@@ -35,11 +36,15 @@ log = logging.getLogger("audio")
 HERE = pathlib.Path(__file__).resolve().parent
 RATE = 44100
 CHUNK = 1024                              # 23 ms
-DELAY = 0.19                              # from here to the ear: pipe + buffer of aplay
+BUFFER = 0.14                             # s: what aplay asks the card to keep
+DELAY = 0.19                              # from here to the ear: pipe + buffer of aplay. Only a guess, Player._wait() measures it
 LIMIT = 0.80                              # never the full output: keeps a 2 W speaker inside its rating
 MAX_FILE = 90 * 1024 * 1024               # 17 min of mono 16 bit
 PATIENCE = 8.0                            # s: so long a song or a sound waits for a card that another program is using
-DEFAULTS = {"volume": 40, "loop": False, "shuffle": False, "quiet_run": True, "events": True, "hello": False, "leds": False}
+DEFAULTS = {"volume": 40, "loop": False, "shuffle": False, "quiet_run": True, "events": True, "hello": False, "leds": False, "sync": 0}
+SYNC = 250                                # ms: "sync" = how much later the face and the LEDs come than the Pi thinks (minus = earlier).
+                                          # Set by ear with the sync test: what is behind the sound card can't be measured here
+TEST = (0.6, 0.8, 150)                    # sync test: first tock (s), one every 0.8 s, how many (2 minutes)
 SOUNDS = ["Hello", "Horn", "Chirp", "Laser", "Boom", "Win", "Fail", "Alarm"]
 
 
@@ -192,6 +197,19 @@ _V = {"a": (760, 1300), "e": (500, 1900), "i": (330, 2350), "o": (500, 900), "u"
 _C = {"m": (280, 1000), "n": (290, 1550), "l": (370, 1250), "r": (430, 1150), "w": (330, 700), "b": (300, 800), "d": (320, 1700), "g": (300, 1500), "j": (320, 2100), "v": (320, 1300), "z": (300, 1700)}
 _H = {"s": (4200, 8500, .30), "z": (4000, 8000, .12), "x": (3800, 8000, .28), "c": (2600, 6000, .22), "f": (1800, 7000, .13), "h": (900, 3500, .11), "t": (3200, 8000, .34), "k": (1500, 4200, .34),
       "q": (1400, 4000, .30), "p": (700, 2600, .30), "v": (1800, 5000, .05), "j": (2200, 5200, .16)}                        # noise: from, to, how loud
+
+
+def render_test():
+    """The sync test: a low "tock" on the speaker. At the same moment the STM32 lets the buzzer say "tick" and the LEDs flash."""
+    first, step, n = TEST
+    k = int(0.05 * RATE)
+    t = np.arange(k) / RATE
+    tock = (0.75 * np.sin(2 * np.pi * 620 * t) + 0.35 * np.sin(2 * np.pi * 1240 * t)) * np.exp(-t * 90)      # loud from the first moment
+    x = np.zeros(int((first + step * n) * RATE), np.float32)
+    for i in range(n):
+        a = int(round((first + step * i) * RATE))
+        x[a:a + k] += tock[:len(x) - a].astype(np.float32)
+    return x
 
 
 def _smooth(x, ms):
@@ -377,11 +395,15 @@ class Player:
         self.songs = self._builtin()
         self.meta = {}
         self.heard_at = (0.0, 0.0)                        # clock, second of the song that is heard then (smooth)
+        self.delay = DELAY                                # s from here to the ear, as long as it can't be measured
+        self.lost = 0.0                                   # s: the card's own counter starts again after a gap in the sound
+        self.told = False                                 # the measured delay is in the log
         self.here = None                                  # a song that plays on a phone or laptop: the page tells
         self.beats = beats.Beats(self.dir, free) if beats and np is not None else None         # free(): not during a run
         self.scan()
         self.dev, self.card = ("sim", "simulator") if sim else find_card()
         self.cache = {}
+        self.tick = None                                  # beats of the sync test
         if np is None:
             self.err = "numpy is missing: start the server with ~/htf-venv/bin/python"
         else:
@@ -438,7 +460,12 @@ class Player:
         k = old["key"] if old and (old["kind"], old["id"]) == (kind, key) else self._beat_key(kind, key)
         if not k:
             return False, "no such song"
-        self.here = {"kind": kind, "id": key, "key": k, "pos": float(req.get("pos") or 0), "t": time.monotonic(),
+        now, pos = time.monotonic(), float(req.get("pos") or 0)
+        if old and old["key"] == k:                       # the same song goes on. A message can only be late, never early: the quickest one is right
+            late = old["pos"] + now - old["t"] - pos
+            if 0 < late < 0.11:                           # (the page tells a jump of 0.12 s or more at once)
+                pos += late * 0.95
+        self.here = {"kind": kind, "id": key, "key": k, "pos": pos, "t": now,
                      "vol": max(0, min(100, float(req.get("vol", 70)))),
                      "name": self.songs[int(key)][0] if kind == "song" else self.title(key), "len": sum(m for _, m in self.songs[int(key)][1]) / 1000 if kind == "song" else self.meta[key]["len"]}
         return True, ""
@@ -451,21 +478,52 @@ class Player:
             if tr and not self.paused:
                 if not self.heard_at[0]:
                     return None                           # nothing came out yet
-                name, key, pos, vol = tr["name"], tr.get("key"), self.heard_at[1] + min(0.25, now - self.heard_at[0]), self.cfg["volume"]
+                name, key, pos, vol = tr["name"], tr.get("key"), self.heard_at[1] + min(0.25, now - self.heard_at[0]) - self.cfg["sync"] / 1000, self.cfg["volume"]
                 file = tr["id"] if tr["kind"] == "file" else None
             elif h and now - h["t"] < 5 and h["pos"] + now - h["t"] < h["len"]:
                 name, key, pos, vol = h["name"], h["key"], h["pos"] + now - h["t"], h["vol"]
                 file = h["id"] if h["kind"] == "file" else None
             else:
                 return None
-        return name, key, self.beats.get(key) if self.beats and key else None, max(0.0, pos), vol, file
+        d = self.tick if key == "test" else self.beats.get(key) if self.beats and key else None
+        return name, key, d, max(0.0, pos), vol, file
 
-    def _tick(self, now):
+    def _card_says(self, p):
+        """What Linux knows about the sound: (samples the card has played, samples it still has, bytes in the pipe, rate, samples in one
+        portion of the card). False = the card hasn't begun yet, None = Linux doesn't tell."""
+        try:
+            import fcntl
+            import termios
+            m = re.match(r"plughw:CARD=([^,]+),DEV=(\d+)", self.dev or "")
+            d = pathlib.Path("/proc/asound", m[1], f"pcm{m[2]}p", "sub0")
+            s = (d / "status").read_text()
+            if "RUNNING" not in s:
+                return False
+            hw = (d / "hw_params").read_text()
+            n = lambda k, x: int(re.search(rf"^{k}\s*:\s*(-?\d+)", x, re.M)[1])
+            return n("hw_ptr", s), n("delay", s), int.from_bytes(fcntl.ioctl(p.stdin, termios.FIONREAD, b"\0" * 4), sys.byteorder), n("rate", hw), n("period_size", hw)
+        except Exception:
+            return None
+
+    def _wait(self, p, sent):
+        """How many seconds of sound were sent but not heard yet: pipe + aplay + card. Measured, because the pipe and the buffer of the
+        card are not as big as we asked for, that depends on the Pi and its Linux. False = nothing is heard yet, None = can't be measured."""
+        c = self._card_says(p)
+        if not c:
+            return c
+        played, left, pipe, rate, part = c[0] / c[3], c[1] / c[3], c[2] / 4 / RATE, c[3], c[4] / c[3]
+        w, least = sent * CHUNK / RATE - played, left + pipe  # aplay itself holds up to one portion between the pipe and the card
+        if not least - 0.03 < w - self.lost < least + 2 * part + 0.03:
+            self.lost = w - least - part / 2                  # the sound had a gap: the card counts from 0 again
+        return w - self.lost
+
+    def _tick(self, now, wait=None):
         """The card takes the sound in pieces: this clock runs evenly, and is right to a few milliseconds."""
-        raw = self.pos / RATE - (0 if self.sim else DELAY)
+        raw = self.pos / RATE - (0 if self.sim else self.delay if wait is None else wait)
         t, s = self.heard_at
         s += now - t
-        self.heard_at = (now, raw if abs(raw - s) > 0.12 else s + (raw - s) * 0.06)
+        d = raw - s                                       # measured: some cards count in steps, always behind, so the highest value is right
+        self.heard_at = (now, raw if abs(d) > 0.12 else s + d * (0.06 if wait is None else 0.3 if d > 0 else 0.02))
 
     def add_file(self, tmp, name, bpm=0, off=0):
         """A checked upload becomes a song. Returns (ok, text)."""
@@ -559,7 +617,8 @@ class Player:
     def why(self):
         return self.err or {"no driver yet": "no sound driver for the speaker. Run speaker_setup.bat once"}.get(self.card, self.card)
 
-    def play(self, kind, key):
+    def play(self, kind, key, slot=None):
+        """slot: the slot machine wants it, ("win" or "lose", with its video?). Such a song plays once, also with loop or shuffle on."""
         if not self.ready():
             return False, self.why()
         if kind == "song":
@@ -576,7 +635,24 @@ class Player:
                 return False, "no such song"
             tr = {"name": self.title(key), "kind": "file", "id": key, "len": self.meta[key]["len"], "bpm": self.meta[key].get("bpm", 0), "off": self.meta[key].get("off", 0),
                   "data": np.memmap(self.dir / f"{key}.wav", np.int16, "r", offset=self._data_at(self.dir / f"{key}.wav"))}
-        tr["key"] = self._beat_key(kind, key)
+        tr["key"], tr["slot"] = self._beat_key(kind, key), slot
+        with self.lock:
+            self.track, self.pos, self.paused = tr, 0, False
+            self.heard_at = (0.0, 0.0)
+        self.wake.set()
+        self.changed()
+        return True, tr["name"]
+
+    def test(self, on=True):
+        """Sync test: tock on the speaker, tick on the buzzer, flash of the LEDs, all three on the same beat."""
+        tr = self.track
+        if not on:
+            return self.stop(False) if tr and tr["kind"] == "test" else (True, "")
+        if not self.ready() or not self.beats:
+            return False, self.why() or "beats.py is missing"
+        first, step, n = TEST
+        self.tick = self.tick or beats.test_beats(first, step, n)
+        tr = {"name": "Sync test", "kind": "test", "id": 0, "data": render_test(), "len": first + step * n, "key": "test", "bpm": round(60 / step), "off": first}
         with self.lock:
             self.track, self.pos, self.paused = tr, 0, False
             self.heard_at = (0.0, 0.0)
@@ -676,7 +752,7 @@ class Player:
     # ---- robot events
     def run_event(self, what):
         """start / done / stop of a line run."""
-        if what == "start" and self.cfg["quiet_run"]:
+        if what == "start" and (self.cfg["quiet_run"] or self.track and self.track["kind"] == "test"):
             self.stop(False)
         if self.cfg["events"] and self.dev and np is not None:
             self.sound({"start": "Start", "done": "Win"}.get(what, "Stop"))
@@ -725,7 +801,8 @@ class Player:
                                  "--buffer-time=140000", "-"], stdin=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
         try:                                               # a short pipe: Stop and the volume are heard at once
             import fcntl
-            fcntl.fcntl(p.stdin, 1031, 8192)               # F_SETPIPE_SZ
+            n = fcntl.fcntl(p.stdin, 1031, 8192)           # F_SETPIPE_SZ. The Pi 5 has bigger memory pages and gives 16384
+            self.delay = max(n, 8192) / 4 / RATE + BUFFER
         except (ImportError, OSError):
             pass
         return p
@@ -775,6 +852,7 @@ class Player:
             try:
                 if not opened:
                     p, opened, clock, sent = self._open(), True, time.monotonic(), 0
+                    self.lost, self.told = 0.0, False
                 sent += 1
                 if p:
                     s = (x * 32767).astype("<i2")
@@ -786,9 +864,16 @@ class Player:
                 else:                                      # simulator: only the clock runs
                     clock += CHUNK / RATE
                     time.sleep(max(0.0, clock - time.monotonic()))
+                w = self._wait(p, sent) if p else None
+                if w is False and sent * CHUNK > RATE:     # it takes the sound, so it does play
+                    w = None
+                now = time.monotonic()
+                if p and not self.told and sent * CHUNK > 3 * RATE:
+                    self.told = True
+                    log.info("speaker: heard %.0f ms after it is sent (%s, guess %.0f ms)", 1000 * (w or self.delay), "measured" if w else "can't be measured", 1000 * self.delay)
                 with self.lock:
-                    if self.track and not self.paused:
-                        self._tick(time.monotonic())
+                    if self.track and not self.paused and w is not False:
+                        self._tick(now, w)
             except Exception as e:
                 msg = ""
                 try:
@@ -820,7 +905,9 @@ class Player:
                 self.changed()
                 continue
             if ended:
-                if self.cfg["loop"] and self.track:
+                if self.track and (self.track["kind"] == "test" or self.track.get("slot")):
+                    self.stop(False)
+                elif self.cfg["loop"] and self.track:
                     with self.lock:
                         self.pos = 0
                     self.changed()

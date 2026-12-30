@@ -7,6 +7,7 @@ struct Rail {
   bool present = false;   // INA226 answered on I2C
   int32_t mv = 0;         // bus voltage
   int32_t ma = 0;         // current (negative = IN/OUT swapped)
+  uint32_t at = 0;        // millis() of the last good reading, 0 = none yet
 };
 
 void begin();

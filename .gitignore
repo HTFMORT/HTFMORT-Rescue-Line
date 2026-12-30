@@ -25,3 +25,7 @@ fp-info-cache
 # system
 .DS_Store
 Thumbs.db
+
+# where the originals are on this laptop
+.robot_folder.json
+github_private_words.txt

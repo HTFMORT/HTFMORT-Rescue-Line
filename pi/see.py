@@ -695,6 +695,12 @@ class Watcher:
     def idle(self):
         return not self.busy()
 
+    def dancing(self):
+        """A song is heard and the face dances to it: what the camera sees must not interrupt the dance (and the light of the LEDs moves)."""
+        a = self.p.audio
+        h = a.heard() if a else None
+        return bool(h and h[2])
+
     def new_face(self):
         """The firmware on the robot knows these lines."""
         return self.p.link is not None and ((self.p.last_tel or {}).get("scr") or 0) >= 4 and time.time() - self.p.last_tel_time < 2.5
@@ -852,7 +858,7 @@ class Watcher:
     def info(self):
         o = self.obs if self.active else {}
         now = time.time()
-        return {"type": "face", "on": self.active, "shown": self.on_screen(), "ready": self.new_face(), "busy": self.busy(), "light": o.get("light"), "sees": self.mind.sees if self.active else "",
+        return {"type": "face", "on": self.active, "shown": self.on_screen(), "ready": self.new_face(), "busy": self.busy() or ("dances to the music" if self.dancing() else ""), "light": o.get("light"), "sees": self.mind.sees if self.active else "",
                 "at": [[round(v, 3) for v in f] for f in o.get("faces") or []] if o else [], "ms": round(self.ms), "err": self.eyes.err,
                 "fx": self.now[1] if now < self.now[0] else "", "said": [{"t": round(now - t), "text": x, "who": w} for t, x, w in list(self.said)[-4:]], **{k: self.cfg[k] for k in DEFAULTS}}
 
@@ -863,7 +869,7 @@ class Watcher:
                 now = time.time()
                 self._queues(now)
                 cam = self.p.cam
-                on = bool(self.cfg.get("see", True)) and cam is not None and self.idle() and self.on_screen()
+                on = bool(self.cfg.get("see", True)) and cam is not None and self.idle() and self.on_screen() and not self.dancing()
                 if on != was:
                     was = self.active = on
                     self.eyes.reset()
@@ -888,7 +894,7 @@ class Watcher:
                 carried = self._handled(t0)
                 o = self.obs = self.eyes.look(f[0], f[1], t0, True, self.cfg.get("things", True),
                                               lamp=(led.get("m") in CHANGING or "mus" in led) and (led.get("ma") or 0) > 40, ego=t0 - self.moved_t < 0.8)
-                if not self.idle():
+                if not self.idle() or self.dancing():
                     continue
                 audio = self.p.audio
                 r = self.mind.think(o, t0, time.localtime(), {"temp": (self.p.pi or {}).get("temp"), "carried": carried,

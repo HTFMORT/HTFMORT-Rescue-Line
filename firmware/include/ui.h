@@ -1,4 +1,4 @@
-// Touch-screen UI (LVGL): robot, line, rescue, arcade, workshop (same style as the web page)
+// Touch-screen UI (LVGL): robot, line, calibrate, arcade, workshop (same style as the web page)
 #pragma once
 #include <Arduino.h>
 
@@ -15,7 +15,10 @@ void onNet(char *s);          // "NET <kind> <ip> <name> [<kind> <ip> <name> ...
 void onPi(char *s);           // "PI <cpu %> <temp x10> <mem MB> <mem total MB> <fan rpm|-1> <5V too low 0|1|-1>", every 1 s
 void onLine(char *s);         // "LN <on> <time x10> <mm> <tilt x10> <green> <corners> <turns> <gaps> <lost> <obstacles>"
 void onFace(char *s);         // "FC <word> [a] [b]" run decisions, "FB <x> <cm>" ball, "FS <bpm> <ms>" music, "FH" page opened, FG FX FL FA see face.h, "FW" show the face
-void onMusic(char *s);        // "MU S ..." what the speaker plays, "MU E ..." the list of songs (see ui.cpp)
+void onMusic(char *s);        // "MU S ..." what the speaker plays, "MU E ..." the list of songs, "MU V ..." the song shows, "MU J ..." the jackpot music (see ui.cpp)
+void onCal(char *s);          // "CL S / K / R ...": the Calibrate page (see ui.cpp)
+void setSlot(int win, int spins, int power);     // slot machine: win chance %, 360s, spin power %
+void setTouchMin(int z);      // lowest pressure that counts as a touch, 100..2000
 int musicRev();               // number of the song list the screen has, -1 = none
 void faceOops(const char *t); // something bad: the face shows it (if it is on the screen)
 }  // namespace Ui

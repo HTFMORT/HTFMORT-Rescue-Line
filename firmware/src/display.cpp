@@ -60,7 +60,7 @@ static const uint8_t INIT[] = {
     0x00};
 
 // ------------------------------------------------------------- settings ---
-static bool eeRead(uint16_t addr, uint8_t *buf, size_t n) {
+bool eeRead(uint16_t addr, uint8_t *buf, size_t n) {
   while (n) {
     size_t k = n > 28 ? 28 : n;
     Wire.beginTransmission(ADDR_EEPROM);
@@ -75,7 +75,7 @@ static bool eeRead(uint16_t addr, uint8_t *buf, size_t n) {
   return true;
 }
 
-static bool eeWrite(uint16_t addr, const uint8_t *buf, size_t n) {
+bool eeWrite(uint16_t addr, const uint8_t *buf, size_t n) {
   while (n) {
     size_t room = 64 - (addr % 64);          // stay inside one 64-byte page
     size_t k = min(min(n, room), (size_t)28);
@@ -278,6 +278,10 @@ static void readTouch(int &z, int16_t &a, int16_t &b) {
   b = median5(vb);
 }
 
+static int lastZ = 0;
+int touchMin() { return S.pad[2] ? S.pad[2] * 10 : TOUCH_Z_MIN; }
+int pressure() { return lastZ; }
+
 static bool irqSeenLow = false;              // the pen pin (T_IRQ) has worked at least once
 
 void touchProbe(bool &pen, int &z, int16_t &a, int16_t &b, bool &irqSeen) {
@@ -293,7 +297,8 @@ bool touchRaw(int16_t &a, int16_t &b) {
   if (digitalRead(TOUCH_IRQ_PIN) == LOW) irqSeenLow = true;
   int z;
   readTouch(z, a, b);
-  if (z < TOUCH_Z_MIN) return false;
+  lastZ = max(z, 0);
+  if (z < touchMin()) return false;
   return a > 10 && a < 4085 && b > 10 && b < 4085;
 }
 

@@ -40,7 +40,8 @@ I'm Mohamed Fouda, and this repository holds the whole robot: the circuit board 
 
 - **Follow the line** with one camera. The picture is turned into a map of the floor in millimetres, so the robot knows how far away every bend is.
 - **Turn at green squares**, also two in a row and dead ends, with the gyro closing each turn.
-- **Find and collect balls.** Colour and depth pictures are combined, so a printed circle on the floor doesn't fool it.
+- **Find and collect balls.** A small neural network we trained for silver and black balls looks at the picture, then the geometry is checked, so a printed circle on the floor doesn't fool it.
+- **Protect itself.** If a servo pushes against something for a second, all servos let go and the robot says why.
 - **Show what it's doing.** A web page has live graphs, the camera, a 3D model that moves with the robot and every setting.
 - **Have a personality.** The touch screen on its back shows an animated face that reacts to the run, the camera, music and fingers.
 
@@ -81,6 +82,10 @@ Schematic, KiCad files, Gerbers and parts lists: [`hardware/pcb`](hardware/pcb)
 <img src="media/gifs/assembly.gif" alt="3D animation of the robot being assembled" width="100%">
 
 All supports, the arm, the camera mount, the control panel and the speaker box are printed on a Bambu Lab A1. There are STEP files for changing them, STL files for printing them, and Fusion 360 scripts that rebuild the newest parts from parameters.
+
+<img src="media/images/photo_arm_camera.jpg" alt="The new arm with its blue claws and the new camera mount on the robot" width="100%">
+
+The newest parts on the robot, December 30, 2026: arm v15 and camera mount v15.
 
 CAD files and print settings: [`hardware/cad`](hardware/cad)
 
@@ -126,18 +131,21 @@ Then open <http://localhost:8080>.
 
 ## Where the project stands
 
-| Part | State, December 27, 2026 |
+| Part | State, December 30, 2026 |
 |---|---|
 | Shield board v1.0b | Works on the robot |
 | Driving, arm, sensors, screen, web page | Work on the robot |
 | Picking up a ball | Works on the robot |
 | Green squares and dead ends | Work on the robot |
-| Corners and octagon-shaped bends | Newest fix tested on recordings and in the simulator, next test on the robot |
+| Octagon with the corner behind it | Works on the robot, 3 of 3 runs on December 30 |
+| Half squares and zigzags, one way of driving for every bend ("Line map") | Simulator only. A switch brings back the version that passed the octagon |
 | Obstacles | Work in the simulator, not proven on the robot |
 | Ramps | The tracks still slip at the start of the climb |
 | Evacuation zone | First version, simulator only |
-| Arm v15 | Designed and checked in CAD, not printed yet |
-| Camera mount v15 | First version printed and tried: the servo horn slipped. New version with the horn screwed into the tray designed, not printed yet |
+| Camera mount v15 | Works on the robot, with a small wiggle that we leave for now |
+| Arm v15 | Printed and mounted on the robot, first grab with it still to come |
+| BallNet, our own network for silver and black balls | Measured on recordings and in the simulator, not on the robot yet |
+| Calibrate page, servo and motor limits, touch screen 3.1, song from a video | Built and tested in the simulator, not on the robot yet |
 
 ## Built with Claude
 

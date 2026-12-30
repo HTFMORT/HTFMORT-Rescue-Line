@@ -46,10 +46,10 @@
 #define PISTON_INVERT        false   // + = extend
 
 #define YB_PWM_MAX           3600    // Yahboom PWM full scale (100 % = this)
-#define YB_MOTOR_TYPE        4       // written to the Yahboom when it comes online:
-                                     // 4 = plain DC motor, no encoder (pure PWM on every
-                                     // channel, so the piston on M4 is not blocked by the
-                                     // encoder logic). 1 = 520 encoder motor. 0 = don't write.
+#define YB_MOTOR_TYPE        1       // written to the Yahboom when it comes online:
+                                     // 1 = 520 motor with encoder (JGB3865-520R45-12): the tracks
+                                     // count, the piston on M4 still moves (tested Dec 26, 2026).
+                                     // 4 = motor without encoder: nothing counts. 0 = don't write.
 #define YB_DEADZONE          0       // Yahboom dead zone, 0 = PWM sent exactly as commanded
 #define TRACK_MIN_PCT        40      // tracks only: smallest real output while moving. Beats the
                                      // motor dead zone + track friction (spin turns need it).
@@ -57,7 +57,7 @@
 #define MOTOR_RAMP_PCT_PER_S 400     // soft start: 0 -> 100 % in 250 ms
 #define DEADMAN_MS           400     // motors/piston stop if no command for this long
 #define YB_REFRESH_MS        200     // re-send PWM even if unchanged
-#define YB_ENCODER_MS        100     // encoder read period
+#define YB_ENCODER_MS        40      // encoder read period (tracks; the other two every 0.4 s)
 #define YB_BOOT_MS           600     // wait after motor power appears before talking
 #define MOT_POWER_MIN_MV     6000    // motor bus considered "on" above this (INA U5)
 
@@ -77,8 +77,8 @@ struct ServoCal {
 };
 // Edit the limits once you know the safe range of each joint.
 static const ServoCal SERVO_CAL[NUM_SERVO_CH] = {
-  {500, 2500, 0, 180},   // CH0  shoulder (DS32xx 40 kg, 180 deg)
-  {500, 2500, 0, 180},   // CH1  claw (ES08MA II)
+  {500, 2500, 0, 180},   // CH0  free since Dec 28, 2026 (old shoulder)
+  {500, 2500, 0, 180},   // CH1  shoulder (DS32xx 40 kg, 180 deg). Channels are set on the web page now
   {500, 2500, 0, 180},   // CH2  claw 2 / spare (ES08MA II)
   {500, 2500, 0, 180},   // CH3  camera tilt (ES08MA II)
   {500, 2500, 0, 180},   // CH4

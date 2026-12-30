@@ -17,15 +17,15 @@
 #define TOUCH_SPI_HZ      2000000  // XPT2046 max ~2.5 MHz
 #define TFT_W             320
 #define TFT_H             240
-#define TOUCH_Z_MIN       300      // pressure threshold (raw)
+#define TOUCH_Z_MIN       300      // pressure threshold (raw), start value: Tools > Screen > Touch pressure wins
 
 // settings are kept in the 24LC256 EEPROM (I2C1, ADDR_EEPROM) at this address
 #define SETTINGS_EE_ADDR  0x7F00
 
 // ---------------------------------------------------------------- servos ---
-// Channels on the PCA9685 and the angles of the poses saved on the Pi
+// Start values. Channels and positions saved on the web page win: servomap.h, poses.h
 // (same numbers as the web page "Arm & collect" card).
-#define SV_SHOULDER_CH    0
+#define SV_SHOULDER_CH    1        // start values: channels saved on the web page win (servomap.h)
 #define SV_CLAW_L_CH      7
 #define SV_CLAW_R_CH      4
 #define SV_CAM_TILT_CH    3

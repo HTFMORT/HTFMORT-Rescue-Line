@@ -156,7 +156,7 @@ In the robot folder. Changed: `line.py`, `linevision.py`, `simfield.py`. Checked
 
 **What the runs show**
 - Good: the green turns it saw were all driven, also two close together, and the dead end with two greens (not checked picture by picture for missed squares). At speed 19 the 90 degree left corner was taken.
-- **22:19:04, speed 11:** the robot has no encoders and reckoned its way from the motor power. It really drove about 75 to 80 % of that, and after the second octagon turn it thought it drove 79 mm but did 12: at speed 11 it hardly starts rolling after standing. So it turned too early, stood about 9 cm beside the line and missed the 90 degree corner.
+- **22:19:04, speed 11:** the robot reckoned its way from the motor power (its encoders weren't switched on yet, see the next section). It really drove about 75 to 80 % of that, and after the second octagon turn it thought it drove 79 mm but did 12: at speed 11 it hardly starts rolling after standing. So it turned too early, stood about 9 cm beside the line and missed the 90 degree corner.
 - **22:19:52, speed 19:** the distance was right, but the program dropped the second 45 degree bend from its plan (a rule from 22:00, meant against a false reading).
 
 **What is new**
@@ -176,3 +176,177 @@ In the robot folder. Changed: `line.py`, `linevision.py`, `simfield.py`. Checked
 **Open**
 - `f_corners` at speed 19 on the slow robot: 1 of 6 runs lost the line. The simulator's own robot leaves the octagon up to 160 mm wide in some runs.
 - Watch `slip` and `boost` in the next real runs.
+
+## Update 2026-12-27 (night): track encoders, and it remembers the line it came along
+
+In the robot folder. Changed: `line.py`, `linevision.py`, `simfield.py` (field `f_loop`), firmware `config.h` and `motors.cpp`. Checked in the simulator and on his recordings, not on the real robot yet.
+
+**The track motors do have encoders.** The older notes said "no encoders". That was wrong: the firmware told the Yahboom board "motor type 4 = without encoder", so it never counted.
+- Motors: JGB3865-520R45-12 (12 V, 1:45, 150 rpm, Hall encoder), Yahboom type 1.
+- Mohamed's test on the robot, Dec 26, 23:43, with the command `YBTYPE 1`: M1 (left track) counts, the piston on M4 still moves both ways, **M2 (right track) stays at 0**. The firmware reads M2 exactly like M1, so it's the cable, the plug or the motor. He checks it on Dec 27.
+- Length of a count: 17 teeth x 10 mm track pitch (chassis model) = 170 mm per turn, 11 lines x 4 x 45 = 1980 counts per turn, so 0.0859 mm (`enc_mm`). Calculated, not measured on the robot.
+- Firmware: `YB_MOTOR_TYPE` 1, the two tracks are read every 40 ms (M3 and M4 every 0.4 s), 100 ms wait after the type is written (the board saves it first).
+
+**How the line program uses them** (`_encoders` in `line.py`, setting `enc_odo`)
+1. It finds out by itself which encoders count and in which direction.
+2. In the first 15 cm of driving it compares the counts with the motor power and the floor pictures. A board that counts 2, 4 or 8 times more or less is noticed and corrected. The encoders measure the way only after that.
+3. Between two readings it goes on by the motor power. The floor pictures now only correct slowly how many mm a count is.
+4. Only one encoder counts: the other track is reckoned from this one and the gyro (since Dec 27, afternoon, see the next section; before that from its motor power). None counts: as before (motor power and floor pictures).
+5. A cable that comes off during a run is noticed after 0.7 s of driving (0.7 to 4 s in the tests, turning on the spot doesn't count). One that loses more than 40 % of its counts is noticed after 10 cm straight on. Both at 0 with full power for 1.2 s: the motor power reckons the way.
+6. The csv has two new columns: `ev` (speed by the encoders, mm/s) and `enc` (the four counters). `slip` shows the correction of the count length while encoders are used. The event `encoders` says which ones count and how long a count is.
+
+**It remembers the line it came along** (setting `own_way`)
+1. The last 1.5 m of the line it has passed stay in memory with their direction (`trail`).
+2. A line in view that leads back along it is not taken. A crossing over its own way is no problem, the direction is different. After two greens the memory starts anew, because then the way back is right.
+3. Line lost: first back to the last place where it surely was on the line (`_back_to_line`), then it looks all round.
+4. Turned round by something (hand, bump): it notices, turns back and goes on.
+5. After a turn it knows that it hasn't seen the 17 cm in front of it. If the line seems to end right there, it backs up and looks (`_stub`, `_gap`). That was the reason why it sometimes drove over the red strip in the simulator.
+
+**Tested**
+Simulator with the measured behaviour of his robot, speed 15, Least power 0. Before = the version of 23:30.
+
+| Test | Before | Now |
+|---|---|---|
+| 29 fields, battery 12 V / 10.8 V, both encoders | 28 / 28 finish | 28 / 28 |
+| 29 fields, only M1 counts / none counts | - / 28 | 28 / 28 |
+| 29 fields, slow robot with stiff tracks | 25 | 28 |
+| 29 fields, the simulator's own robot | 26 | 26 |
+| Turned round by 120 to 180 degrees during the run, 36 runs | 33 finish | 36 finish, 0 drive back |
+| `f_curves` at 12 V, 10 runs | 10 | 10 |
+| Crosses its own line (new field `f_loop`), 9 runs | 3 of 3 | 9 finish |
+| Encoder loses counts or comes off during the run (one or both), 30 runs | - | 30 finish |
+| Count 4x or 2x too long or too short, or 15 to 20 % wrong, 42 runs | - | 42 finish |
+
+- `f_silver` has no goal and can't finish, so 28 is the best possible.
+- `f_near2` (two greens 250 mm apart) with the simulator's own robot: 3 of 10 before, 4 of 10 now. With his settings 10 of 10. It fails when the robot stands 4 cm beside the line after the first turn: the second square is then outside the picture.
+- Worst error of the way in 300 mm: 13 to 37 mm with both encoders, 23 to 59 with one, 40 to 69 with none.
+- His 19 recordings of Dec 26 (22:18 to 22:54), `own.py`: no false alarm. Test of the test: with the memory kept on purpose over a U-turn it recognises its own line in 6 of 8 runs.
+- None of the recordings shows "line lost, then drove back". It drove back only after two greens, and there it was right. So the real proof is still open.
+
+**Open**
+- On straight lines the simulated robot still swings up to 4 or 5 cm beside the line, before and now: small steering corrections hardly turn the tracks. Look at it in his next recordings.
+- M2 cable. Do both count, and up or down? Are the tracks as fast as before with type 1?
+- Real length of a count: read `slip` and the event `encoders` in the first real log, then set `enc_mm`.
+- Octagon with the 90 degree corner on the real robot, then a run in which he turns the robot round by hand.
+
+## Update 2026-12-27 (afternoon): M1 encoder only, right track from M1 + gyro
+
+In the robot folder. Changed: `line.py` only. Simulated, not on the real robot yet.
+
+**Decided by Mohamed:** the M2 encoder stays as it is. The right motor reads 0 in the M1 socket too, so the fault is in that motor or its cable, not in the board or the firmware. The robot drives with M1 only. **M1 counts down when the left track drives forward and up when it drives backwards.** The program needs no setting for that: it learns the direction in the first 5 mm and uses it for backwards too. Turns on the spot are done by the STM32 with the gyro, their counts are not used as way.
+
+**What is new**
+1. Right track = left track minus what the turning explains (`_enc_other`): straight on both go equally far, in a right turn the right one less. Way of the middle = M1 - angle x half track width.
+2. Half track width: the tracks are 78 mm from the middle (chassis model), but they scrub sideways, so they run further in a turn. Start value `enc_half_mm` 110 is a guess. Each turn on the spot of 30 to 150 degrees measures it (M1 counts / gyro angle), event `enc_half` in the csv. Kept until the server restarts.
+3. The camera checks it: where the floor shows something, it compares the way in the pictures with "M1 + gyro" and with the old "M1 + motor power" and moves the trust to the better one. Column `gy` in the csv: 1 = all gyro, 0 = all motor power. Starts at 1.
+4. The right track is never reckoned against its motor or much faster than its power. If the robot turns faster than its motors can do it (by hand, a bump), the gyro isn't used for the way.
+
+**Limits**
+- If the left track slips, M1 counts way that isn't there. The camera corrects it only when the robot stands almost still, and only where the floor shows something. With 60 % slip over 300 mm the simulated way was up to 420 mm too long, but all 6 runs finished. An extra slip detector was tried and left out: false alarms in normal driving.
+- If M1 comes off, the motor power reckons the way as before.
+
+**Tested** (simulator, only M1 counts and forward = minus, 11.3 V, speed 15). Before = the version of 01:31. Nobody has measured yet how much the real tracks slip in curves, so two simulated robots: "grip" = the tracks run exactly as fast as the robot moves and turns, "slip" = each track runs at the speed of its motor power and slides.
+
+| Test | Before | Now |
+|---|---|---|
+| 30 fields, grip | 29 finish | 29 |
+| 30 fields, slip | 29 | 29 |
+| 30 fields, both encoders, 10.8 V | - | 29 |
+| Worst error of the way in 300 mm, grip: middle / largest of the 30 fields | 91 / 262 mm | 42 / 112 mm |
+| The same, slip | 34 / 59 mm | 70 / 128 mm |
+| Turned round by 120 to 180 degrees during the run, grip, 36 runs | 34 finish, 2 drive back | 35 finish, 2 drive back |
+
+- `f_silver` has no goal and can't finish, so 29 is the best possible.
+- With M1 only the distance is better if the tracks grip and worse if they slide. "Grip" is the more likely one on the flat floor: he saw the tracks slip only on ramps. The first real log decides.
+- Driving backwards: in 23 pieces the way fits the real one, mostly within 10 % (worst 26 %).
+- The first version of the protection against turning by hand also cut in during sharp steering and made the way worse. Corrected and tested again: it stays quiet in normal driving.
+
+**Open**
+- First real run with M1: read `enc_half`, `gy`, `slip` and the event `encoders`, then set `enc_half_mm` and `enc_mm`.
+- Octagon with the 90 degree corner on the real robot.
+
+## Update 2026-12-29: calibration has its own page
+Black, red and silver can be calibrated too, the red hue and the silver limits are settings now (`red_h`, `silver_hi`, `silver_s`, start values = the old fixed ones). The search itself sees exactly the same as before on 1032 recorded pictures. See `calibration.md`.
+
+## Update 2026-12-30: octagon with the 90 degree corner, first real runs with the encoder
+
+Real runs of Dec 29, 23:53 (78 s) and 23:55 (104 s), battery 11.3 V, speed 15. Changed after them: `line.py` (the function `_corner`) and two new fields in `simfield.py`. In the robot folder, the change itself is only simulated.
+
+**What the real robot did**
+- Coming from the 90 degree corner into the octagon: right all 4 times. Green turns (2) and dead ends (6): all right.
+- The other way round (octagon first, then the 90 degree corner right behind it): both 45 degree bends right, then the line lost, all 4 times.
+- Why: that corner comes about 14 cm after the last bend. The nose is over it by then, so the camera never sees it (it leaves the picture on the right during the bend). The robot knew that and turned right to look for the line, but took the first thing it saw: the dashed line of another part of the course, 25 to 28 cm ahead. It stopped turning after 28 degrees instead of 90.
+
+**What is new**
+1. While it turns to find a lost line, a piece that begins more than 6 cm behind the lower edge of the picture isn't taken any more. The line it was on has to come in near the robot. It turns on; with nothing better up to 105 degrees it looks on the other side, and only then takes the far piece. Log: "that line begins only .. mm ahead: another one, turning on".
+2. During that turn it no longer expects the line where it saw a scrap of it last.
+
+**Tested** (simulator, M1 only). New fields: `f_octa90b` = that place of his mat with the dashed line and the zigzag behind it, `f_octa90c` = the same with the corner to the left.
+
+| Test | Before | Now |
+|---|---|---|
+| `f_octa90b`: stays on the line | 8 of 14 | 24 of 24 |
+| `f_octa90c`: finishes / gets lost on the way | 4 of 5 / 9 times | 24 of 24 / never |
+| All 32 fields, 2 runs each | 31 finish | 31 finish (f_silver has no goal) |
+| `f_curves`, 30 runs | 30 finish, lost twice | 30 finish, never lost |
+
+- On his recorded pictures of the 4 mistakes the new rule refuses the dashed line in every picture.
+- `f_curves` "drives back along its own way" (seen by the calibration work): not seen in 60 runs here, old or new version. Cause unknown, keep an eye on it.
+
+**Runs of 00:25:07 and 00:25:59 (still the old program, battery 11.0 V)**
+- 00:25:07: the same mistake at the corner behind the octagon (5 of 5 now).
+- "Turn after crossing" ran away. It started at 25. The first green turn came about 45 mm too late, but the straight piece in view was too short to be measured, so nothing was learned. Before the second one the mat had a wave: it turned 74 mm too early, and the value went from 25 to 70. At 00:25:59 it drove about 6 cm too far before the green turn, and he stopped it.
+- Now one turn moves the value by 10 mm at most, never beyond 40 mm by itself, and quickly back from a value beyond that. Short straight pieces (from 25 mm, straight ahead) count too, so "too late" is noticed as well as "too early".
+- Tested: 11 fields with greens and corners, start values -10 (22 of 22 finish), 25 (20 of 22) and 70 (20 of 20 without `f_near2`), the same as before.
+- **The value on his Pi must be set to 0 by hand**, 70 is saved there. Two greens 25 cm apart (`f_near2`, he has that on his mat) need it right: at 25 the simulated robot always misses the second one, at 10 once in 4 runs, before and now.
+- In the simulator the way after a corner still runs up to 4 or 5 cm beside the line.
+
+**Measured on the real robot**
+- M1 works in line following: minus forward, no dropouts. The gyro + M1 way is trusted almost all the time (`gy` 0.76 to 1).
+- Half track width when turning: 105 mm on average of 16 turns (88 to 121). `enc_half_mm` is 105 now (was a guess of 110). A saved 110 in the Pi's config does no harm, it is measured again in the first turn.
+- Way: the pictures say 4 to 7 % less than the counts (18 approaches, 0.86 to 1.09, so not exact). `enc_mm` stays 0.0859 until it is measured with 1 m on the Drive page.
+- "Turn after crossing" learned -15 -> 0 -> 25 mm in the second run. From the turns: between -20 and 40 mm, so not exact; 0 is a good start.
+- He changed Steering P from 3.1 to 1.5 between the runs: fewer swaps left/right (1.8 instead of 2.9 per second), same mean angle to the line. In the simulator both finish the same fields.
+
+**Open**
+- `update_pi.bat`, then drive the octagon in both directions again.
+- 1 m by hand with Drive > Encoders, then set `enc_mm`.
+
+## Update 2026-12-30 (night): line map, one way of driving for every bend
+
+**On the real robot (00:42, 00:59, 01:00, the program before this change):** octagon with the 90 degree corner right 3 of 3 times, dead ends and corners right.
+
+**His question:** why 45 degrees at the octagon and 90 at a corner, and is there something better than "corner or zigzag"? The octagon bends really are 45 degrees. The weak point was the decision itself: every bend had to be sorted into "corner: stop and turn" or "zigzag: steer through", and about 1 time in 15 it sorted wrong.
+
+**Now (`line_map`, on by default):** the robot keeps the line as a map of bend points on the floor (`self.way`, from the camera, the way driven and the gyro). It drives along the piece it is on up to its bend point and turns there as much as the line does (from `map_turn_deg` 24 degrees on the spot, less is steered). No decision about the kind of bend is needed.
+- A bend is kept as it was measured when more of it was in view. At the right edge of the picture a bend looks much flatter than it is (the camera sits left).
+- After a turn, if the next piece isn't in view: 55 mm back, then a look right and left from the bend.
+- A line straight ahead behind a known bend is not taken (half square: the line goes on behind it).
+- A known bend in front of the red or silver strip is driven first. Without that it skipped the last zigzag bend and stopped 9 cm beside the line.
+- Code: `_way_*`, `_track`, `_map_turn` in `line.py`. `linevision.py` was not changed.
+
+**Way back:** Line > Seeing > "Line map" off = the way of driving that passed the octagon (tested: same results). The complete old files are in `tests/line/real-robot/way-back-2026-12-30`.
+
+**Tested (simulator only)**, camera place and settings of the robot from that night (`NOW=1`). mm = biggest distance beside the line.
+
+| Test | Before | Now |
+|---|---|---|
+| All 34 fields, 2 runs each | 65 of 68 finish | 66 of 68 (`f_silver` has no goal) |
+| Half squares 10 and 15 cm (`f_half`) | 94 to 115 mm, cuts across | 14 of 14, 47 to 114 mm (mostly about 70), drives round |
+| Zigzag | 40 mm, 20 s | 9 of 9, 18 to 46 mm, 37 s |
+| Corners, battery 10.5 V | 138 to 150 mm | 25 to 42 mm |
+| Pointed corner from his 00:42 run (`f_sharp`), 10.5 V | 80 to 103 mm | 29 to 33 mm |
+| Battery 10.5 V, slipping tracks, M1 dies, no encoder, turns 20 % slower (87 runs) | 83 finish | 86 finish |
+
+- The 87 runs were done just before the red strip change; zigzag, half squares, both red fields and all 34 fields were repeated after it.
+- On his recorded pictures the map finds the octagon bends, corners and zigzag steps.
+- With the old camera place (`cam_y` 136) `f_curves` swings more than before: up to 165 mm instead of 74, all finish.
+
+**Price:** slower in zigzags, because it stops and turns at every bend.
+
+**Open**
+- Not driven on the real robot yet: `update_pi.bat`, then octagon, half square, zigzag with a hand near STOP.
+- M1 dying in the middle of a run: both versions swing 20 to 40 cm at the next corners, then find the line again.
+- 00:42: after the robot was off the mat it twice took a straight line for "the line I came along" (heading 141 degrees different). Not fixed.
+- 1 m by hand with Drive > Encoders for `enc_mm`.
+- New in `tests/line/real-robot`: `NOW=1` in `runf.py`, `mapreplay.py` (the map on recorded pictures), `evl.py`, `pics.py`.

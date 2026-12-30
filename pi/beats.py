@@ -6,7 +6,7 @@ kind of song it is. With that the face on the robot's screen (and the LED strip,
 Nothing is taken from the name of a song: everything comes from the sound itself, so your own uploads work too.
 One song is examined once, in a second program with low priority (never during a run), and kept in music/beats.
 
-    analyse()  sound -> beats, 8 frequency bands, energy, character
+    analyse()  sound -> beats, 8 frequency bands, energy, the big bass hits, character
     Beats      the library: which songs are examined, who gets which dance and colours
     Dancer     while a song plays: the lines for the STM32 ("FM", "FK", "FV", see firmware/include/beat.h)
 """
@@ -27,13 +27,15 @@ except ImportError:
     np = None
 
 log = logging.getLogger("beats")
-VERSION = 1                                # another number: every song is examined again
+VERSION = 3                                # another number: every song is examined again, the old data is used until then
 RATE = 44100
 HOP = 441                                  # 10 ms
 WIN = 1024
 FPS = RATE // HOP                          # 100 pictures of the sound a second
 BANDS = 8                                  # for the bars on the screen
 LFPS = 25                                  # and their pictures a second
+LEAD = 0.025                               # s: a hit is told so much earlier, the strip needs that until the wave is bright
+LOWD, LOWW = 21, 128                       # the bass: 2100 samples a second, windows of 61 ms
 
 # The dances, in the order of the firmware (enum Dance in beat.h)
 DANCES = ["bounce", "headbang", "cool", "sway", "robot", "stars", "gym", "hands", "singer", "party"]
@@ -149,6 +151,104 @@ def _track(o, bpm):
     return np.array(out[::-1])
 
 
+def _deep(x):
+    """The bass of a song, 2100 samples a second. The page cuts it below 150 Hz before a song comes here (music.js: two highpass
+    filters, the small speaker can't play it). What is left is quiet but clean, so the same filters backwards bring it back."""
+    n = len(x) // LOWD * LOWD
+    y = np.empty(n // LOWD, np.float32)
+    for a in range(0, n, LOWD * 50000):
+        s = np.asarray(x[a:min(n, a + LOWD * 50000)])
+        k = 1 / 32768 if s.dtype == np.int16 else 1.0
+        y[a // LOWD:(a + len(s)) // LOWD] = s.reshape(-1, LOWD).mean(1, dtype=np.float32) * k
+    if len(y) < 256:
+        return y
+    size = 1 << int(np.ceil(np.log2(len(y) + 4096)))
+    s = 1j * np.fft.rfftfreq(size, LOWD / RATE)[1:]
+    cut = (s * s + s * 150 / 10 ** (0.7 / 20) + 150 ** 2) / (s * s + s * 43 / 0.707 + 43 ** 2)      # 1 / highpass 150 Hz, but nothing below 43 Hz
+    f = np.fft.rfft(y, size)
+    f[0] = 0
+    f[1:] *= cut * cut
+    z = np.fft.irfft(f, size)[:len(y)].astype(np.float32)
+    return z if np.abs(z).max() < 4 else y                 # so loud can't be: this one still has its bass
+
+
+def _exactly(x, t):
+    """Moves every hit to the moment when the ear hears it: where the song gets louder at once, at most 0.05 s away."""
+    k = 49                                                  # 1.1 ms
+    n = len(x) // k
+    if n < 400 or not len(t):
+        return t
+    e = np.empty(n, np.float32)
+    for a in range(0, n, 40000):
+        s = np.asarray(x[a * k:min(n, a + 40000) * k], np.float32) * (1 / 32768 if x.dtype == np.int16 else 1.0)
+        e[a:a + len(s) // k] = np.sqrt((s.reshape(-1, k) ** 2).mean(1))
+    c, w, b = np.concatenate([[0.0], np.cumsum(e, dtype=np.float64)]), 14, 45
+    up = np.zeros(n)
+    up[w:n - w] = (c[2 * w:n] - 2 * c[w:n - w] + c[:n - 2 * w]) / w                             # the next 15 ms against the last 15 ms
+    top, near, out = np.percentile(up, 99), 1 - (np.arange(-b, b + 1) / 70) ** 2, []
+    for q in t:
+        i = int(round(q * RATE / k))
+        v = up[i - b:i + b + 1] * near if b <= i < n - b else np.zeros(1)
+        j = int(np.argmax(v))
+        out.append((i - b + j) * k / RATE if v[j] > 0.3 * top else q + 0.01)
+    return np.array(out)
+
+
+def bass_hits(x, bt, bpm):
+    """The big bass hits, anywhere between the beats: rows of (second, power). Power 1..99; 100 = the bass comes back after a break.
+
+    A kick on every beat is no big hit, the normal beat shows it already. What counts: hits between the beats, hits much louder
+    than those around them, and the first one after a pause. Hits that follow each other quickly are one group, and between two
+    groups there are at least two normal beats."""
+    none = np.zeros((0, 2), np.float32)
+    y = _deep(x)
+    if len(y) < 4 * RATE // LOWD or len(bt) < 8:
+        return none
+    v = np.lib.stride_tricks.sliding_window_view(np.pad(y, LOWW // 2), LOWW)[::LOWD]           # 100 a second
+    w = np.hanning(LOWW).astype(np.float32)
+    m = np.concatenate([np.abs(np.fft.rfft(v[a:a + 4096] * w, axis=1))[:, 1:10] ** 2 for a in range(0, len(v), 4096)])
+    deep, body = np.sqrt(m.sum(1)), np.sqrt(m[:, 3:].sum(1))                                   # 16..150 Hz, 50..150 Hz
+    s = np.asarray(x[::7], np.float32) * (1 / 32768 if x.dtype == np.int16 else 1.0)
+    if np.percentile(deep, 99) / 64 < 0.6 * float(np.sqrt(np.mean(s * s))) + 1e-6:
+        return none                                         # a song without real bass
+    n = len(m)
+
+    def jump(a):                                            # how much louder it gets within 0.05 s
+        a = a / (np.percentile(a, 99) + 1e-9)
+        u = np.zeros(n)
+        u[4:-3] = a[7:] - np.minimum.reduce([a[k:n - 7 + k] for k in range(4)])
+        return np.minimum(u, 1.2)
+
+    u = np.maximum(jump(deep), 0.85 * jump(body))
+    t = np.array([i for i in range(14, n - 14) if u[i] > 0.3 and u[i] == u[i - 14:i + 15].max()], int)
+    if len(t) < 4:
+        return none
+    s = u[t] / float(np.percentile(u[t], 85))
+    t, s = t[s > 0.62] / FPS, s[s > 0.62]
+    p = 60 / bpm
+    has = lambda q: np.abs(t - q).min() < 0.09
+    steady = [np.abs(bt - q).min() < 0.10 and ((has(q - p) and (has(q + p) or has(q - 2 * p))) or (has(q + p) and has(q + 2 * p))) for q in t]
+    groups, a = [], 0
+    for b in range(1, len(t) + 1):
+        if b < len(t) and t[b] - t[b - 1] <= 0.62 * p and t[b] - t[a] <= 1.3 * p:
+            continue
+        pause = t[a] - (t[a - 1] if a else 0)
+        drop = pause > 7.5 * p and ((t > t[a]) & (t < t[a] + 8 * p)).sum() >= 3
+        top = s[a:b].max()
+        loud = top > 1.35 * np.median(s[np.abs(t - t[a]) < 8 * p])
+        odd = not all(steady[a:b])
+        if drop or loud or odd or pause > 3.6 * p:
+            groups.append((float(top + 0.15 * (b - a - 1) + 0.3 * odd + 0.3 * loud + (9 if drop else 0.4 if pause > 3.6 * p else 0)), a, b, drop))
+        a = b
+    take = []
+    for g in sorted(groups, reverse=True):                  # the best first
+        if all(t[g[1]] - t[q[2] - 1] > 2.2 * p or t[q[1]] - t[g[2] - 1] > 2.2 * p for q in take):
+            take.append(g)
+    at = _exactly(x, t)
+    return np.array([(at[i], 100 if drop and i == a else max(1, min(99, round(60 * s[i])))) for _, a, b, drop in sorted(take, key=lambda g: g[1])
+                     for i in range(a, b)], np.float32).reshape(-1, 2)
+
+
 def analyse(x):
     """x: int16 or float samples, mono, 44.1 kHz. Returns a dict with arrays and "meta"."""
     e = _spectrum(x)
@@ -208,7 +308,8 @@ def analyse(x):
             "punch": round(punch, 2), "tone": round(held, 3), "energy": round(float(energy.mean()), 3),
             "seed": zlib.crc32((np.round(lg[::50, ::3], 1) * 10).astype(np.int16).tobytes()) & 0xFFFF}
     return {"beats": (beats * HOP / RATE + WIN / 2 / RATE).astype(np.float32), "strong": (strong * 100).astype(np.uint8),
-            "energy": (energy[ib] * 100).astype(np.uint8), "bands": (lev * 255).astype(np.uint8), "meta": meta}
+            "energy": (energy[ib] * 100).astype(np.uint8), "bands": (lev * 255).astype(np.uint8),
+            "hits": bass_hits(x, beats * HOP / RATE + WIN / 2 / RATE, bpm), "meta": meta}
 
 
 def scores(m):
@@ -227,9 +328,21 @@ def load(path):
         with np.load(path) as z:
             d = {k: z[k] for k in ("beats", "strong", "energy", "bands")}
             d["meta"] = json.loads(str(z["meta"]))
-        return d if d["meta"].get("v") == VERSION and len(d["beats"]) else None
+            d["hits"] = z["hits"] if "hits" in z else np.zeros((0, 2), np.float32)             # version 1 had none
+        return d if d["meta"].get("v") in range(1, VERSION + 1) and len(d["beats"]) else None
     except Exception:
         return None
+
+
+def test_beats(first, step, n):
+    """The data of the sync test (audio.render_test): a beat every `step` seconds, nothing else."""
+    t = first + step * np.arange(n)
+    g = np.zeros((int((t[-1] + 1) * LFPS), 8), np.uint8)
+    for b in t:                                             # the bars on the screen jump with it
+        k = int(b * LFPS)
+        g[k:k + 4] = np.array([[220], [150], [90], [40]], np.uint8)[:len(g[k:k + 4])]
+    return {"beats": t.astype(np.float32), "strong": np.full(n, 100, np.uint8), "energy": np.full(n, 50, np.uint8), "bands": g, "hits": np.zeros((0, 2), np.float32),
+            "dance": 0, "palette": 0, "test": True, "meta": {"one": 0, "bpm": 60 / step, "seed": 1}}
 
 
 def save(path, d):
@@ -249,6 +362,7 @@ class Beats:
         self.want = {}                                      # key -> what to examine
         self.ready = {}                                     # key -> data (only the last few)
         self.bad = set()
+        self.fresh = set()                                  # keys whose data has the newest version
         self.proc = None
         self.busy = None                                    # the key that is examined now
         self.first = None                                   # the song that plays: before the others
@@ -299,7 +413,7 @@ class Beats:
         """The data of a song, or None while it is not examined yet (then it is the next one)."""
         with self.lock:
             d = self.ready.get(key)
-        if d is None and np is not None and key not in self.bad:
+        if d is None and np is not None and (key not in self.bad or (self.dir / f"{key}.npz").is_file()):
             d = load(self.dir / f"{key}.npz")
             if d:
                 d["dance"], d["palette"] = self.look(key, d["meta"])
@@ -334,9 +448,22 @@ class Beats:
         except OSError as e:
             log.warning("looks: %s", e)
 
+    def _done(self, key):
+        f = self.dir / f"{key}.npz"
+        if not f.is_file():
+            self.fresh.discard(key)
+            return False
+        if key not in self.fresh:
+            d = load(f)
+            if not d or d["meta"]["v"] != VERSION:
+                return False
+            self.fresh.add(key)
+        return True
+
     def missing(self):
         with self.lock:
-            return [k for k in self.want if k not in self.bad and not (self.dir / f"{k}.npz").is_file()]
+            want = [k for k in self.want if k not in self.bad]
+        return [k for k in want if not self._done(k)]       # (reads files: not with the lock, the lines for the STM32 need it)
 
     def _work(self):
         while not self.quit:
@@ -380,6 +507,10 @@ class Beats:
             if not out.is_file():
                 raise RuntimeError(err[-300:] or "no result")
             log.info("beats: %s examined in %.1f s", key, time.time() - t0)
+            with self.lock:
+                self.ready.pop(key, None)                   # read it again
+            if not self._done(key):
+                raise RuntimeError("the data can't be read")
             self.changed()
         except Exception as e:
             self.bad.add(key)
@@ -399,9 +530,10 @@ class Beats:
 class Dancer:
     """Gives the lines for the STM32. Call lines() about 20 times a second with the song that is heard now.
 
-    FM <dance> <rrggbb> <rrggbb> <bpm> <energy 0..100> <leds 0|1> <seed> <volume 0..100>    twice a second; "FM -1" = the music is over
+    FM <dance> <rrggbb> <rrggbb> <bpm> <energy 0..100> <leds 0|1|2> <seed> <volume 0..100>  twice a second; "FM -1" = the music is over
+                                                                            leds 2 = the sync test: a flash and the buzzer on every beat
     FK <number> <ms> <strength> [<ms> <strength>]                           the next two beats; a number that 4 divides = the "one"
-    FV <8 hex digits>                                                       the 8 bands now, low to high
+    FV <8 hex digits> [<number> <ms> <power>]                               the 8 bands now, low to high, and the next big bass hit
     """
 
     def __init__(self):
@@ -427,7 +559,7 @@ class Dancer:
         e = int(d["energy"][min(max(i - 1, 0), len(b) - 1)])
         c1, c2 = PALETTES[d["palette"] % len(PALETTES)]
         style = f"FM {d['dance']} {c1} {c2} {round(d['meta']['bpm'])}"
-        rest = f" {int(bool(leds))} {d['meta']['seed']} {max(0, min(100, round(vol)))}"
+        rest = f" {2 if d.get('test') else int(bool(leds))} {d['meta']['seed']} {max(0, min(100, round(vol)))}"
         if now - self.t_style >= 0.5 or style + rest != self.style:
             self.style, self.t_style = style + rest, now
             out.append(f"{style} {e}{rest}")
@@ -440,7 +572,13 @@ class Dancer:
             out.append(ln)
         g = d["bands"]
         j = min(max(int((pos + 0.03) * LFPS), 0), len(g) - 1)
-        out.append("FV " + "".join("%x" % (int(v) >> 4) for v in g[j]))
+        ln = "FV " + "".join("%x" % (int(v) >> 4) for v in g[j])
+        h = d.get("hits")
+        if h is not None and len(h):                        # told again and again, a lost line does no harm; older firmware skips it
+            k = int(np.searchsorted(h[:, 0], pos + LEAD))
+            if k < len(h) and h[k, 0] - LEAD - pos < 0.7:
+                ln += f" {k} {round((float(h[k, 0]) - LEAD - pos) * 1000)} {int(h[k, 1])}"
+        out.append(ln)
         return out
 
 

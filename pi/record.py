@@ -6,7 +6,9 @@ pi/logs/line_<date>/settings.json = the line settings of that run.
 
 It runs in its own low-priority thread and only takes the picture that is there anyway: when the Pi is busy it
 leaves pictures out, the line following never waits for it. Only recordings (rec.mjpg) are ever deleted, the
-oldest first: when all together pass rec_max_mb, or when the card gets full. Logs and pictures stay."""
+oldest first: when all together pass rec_max_mb, or when the card gets full. Logs and pictures stay.
+
+ServoLog (below): pi/logs/servo_<date>.csv = the current of the servos, 20 times a second, while they have power."""
 import json
 import logging
 import os
@@ -107,6 +109,91 @@ class Recorder:
                         break
                 time.sleep(max(0.005, period - (time.time() - t)))
         make_room(d, max_mb, skip=path)
+
+
+class ServoLog:
+    """Current of the servo supply and the angle of every servo, from ARM to disarm: to pick the threshold of the
+    servo protection from normal movements. held_ma = the current that was there for the whole last second: the
+    protection fires when it passes limit_ma. servo_runs.csv has one line for each log with its highest values."""
+    KEEP, MAX_MB = 40, 20
+    RUNS = "file,seconds,highest_1s_ma,highest_peak_ma,limit_ma,fired"
+
+    def __init__(self, folder):
+        self.d, self.f, self.off = pathlib.Path(folder), None, False
+
+    def feed(self, tel, servos, doing):
+        """Every telemetry line. servos = [(name, channel)]"""
+        try:
+            on = bool((tel.get("rl") or [0, 0])[1])
+            if not on:
+                self.off = False
+                if self.f:
+                    self.close()
+                return
+            if self.off:
+                return
+            if not self.f:
+                self._open(tel, servos)
+            self._rows(tel, doing)
+        except Exception as e:                                # the robot works without it
+            log.warning("servo log: %s", e)
+            self.f, self.off = None, True                     # next try after the next ARM
+
+    def _open(self, tel, servos):
+        self.d.mkdir(exist_ok=True)
+        old = sorted(self.d.glob("servo_2*.csv"))
+        for f in old[:max(0, len(old) - self.KEEP + 1)]:
+            f.unlink()
+        if shutil.disk_usage(self.d).free / 1e6 < KEEP_FREE_MB:
+            raise OSError("card nearly full")
+        self.name = time.strftime("servo_%Y%m%d_%H%M%S.csv")
+        self.servos, self.ms0, self.last, self.flushed = servos, tel.get("ms", 0), -1.0, time.monotonic()
+        self.top = self.peak = self.lim = self.fired = 0
+        self.f = open(self.d / self.name, "w", encoding="ascii")
+        self.f.write("t,ma,held_ma,limit_ma," + ",".join(n for n, _ in servos) + ",doing,protection\n")
+
+    def _rows(self, tel, doing):
+        g, s, sv = tel.get("sg") or {}, tel.get("srv") or {}, tel.get("sv") or []
+        t = (tel.get("ms", 0) - self.ms0) / 1000
+        if t < self.last - 5:                                 # the STM32 has restarted
+            self.close()
+            return
+        ma = g.get("ma") if "ma" in g else [abs(s.get("ma", 0))]          # older firmware: one reading a line
+        st, held, self.lim = g.get("st", 0), g.get("held", ""), g.get("lim", "")
+        ang = ",".join(str(sv[c]) if c < len(sv) and sv[c] >= 0 else "" for _, c in self.servos)
+        for i, a in enumerate(ma):
+            self.last = max(self.last, t - .05 * (len(ma) - 1 - i))
+            self.f.write(f"{self.last:.2f},{a},{held},{self.lim},{ang},{doing},{('', 'relaxed', 'power cut')[st]}\n")
+            self.peak = max(self.peak, a)
+        if not st:
+            self.top = max(self.top, held or 0)
+        self.fired = max(self.fired, st)
+        if self.fired:
+            self.top = max(self.top, (g.get("tr") or [0])[0] if st == 1 else 0)
+        if time.monotonic() - self.flushed > 2:
+            self.flushed = time.monotonic()
+            self.f.flush()
+            if self.f.tell() / 1e6 > self.MAX_MB:
+                self.close()
+
+    def close(self):
+        if not self.f:
+            return
+        self.f.close()
+        self.f = None
+        runs = self.d / "servo_runs.csv"
+        L = runs.read_text(encoding="ascii").splitlines()[1:] if runs.is_file() else []
+        L.append(f"{self.name},{max(0, self.last):.0f},{self.top},{self.peak},{self.lim},{('no', 'relaxed', 'power cut')[self.fired]}")
+        runs.write_text("\n".join([self.RUNS] + L[-200:]) + "\n", encoding="ascii")
+
+    def runs(self):
+        """For the list of logs: [(file, seconds, highest 1 s, peak, limit, fired)], newest first."""
+        runs = self.d / "servo_runs.csv"
+        L = [x.split(",") for x in runs.read_text(encoding="ascii").splitlines()[1:]] if runs.is_file() else []
+        L = [x for x in L if len(x) == 6 and (self.d / x[0]).is_file()]
+        if self.f:
+            L.append([self.name, f"{max(0, self.last):.0f}", str(self.top), str(self.peak), str(self.lim), "still running"])
+        return L[::-1]
 
 
 PLAYER = """<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width">

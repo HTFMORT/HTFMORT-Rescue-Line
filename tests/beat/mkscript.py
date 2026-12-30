@@ -1,6 +1,6 @@
 # script for the face simulator: the lines the Pi would send for a song. mkscript.py <wav|npy> <start s> <seconds> <dance|-> <palette|-> <leds> <out> [title]
 import sys, os, numpy as np
-R=r"/path/to/repo\pi"; sys.path.insert(0,R); sys.dont_write_bytecode=True
+R=r"<robot folder>\pi"; sys.path.insert(0,R); sys.dont_write_bytecode=True
 import beats, wave
 f,t0,sec,dance,pal,leds,out=sys.argv[1:8]; title=sys.argv[8] if len(sys.argv)>8 else "My song"
 z=f+".npz"

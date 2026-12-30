@@ -29,8 +29,8 @@ Use the STL files in [`hardware/cad`](../hardware/cad). They already lie the rig
 
 1. STM32 plate on its two rails, Nucleo in the pocket, shield on top.
 2. PCA9685 on its two beams, relay module on its two rails.
-3. Arm: base, 40 kg servo, spine, piston, carriage, claw shells.
-4. Camera mount and OAK-D Lite.
+3. Arm: base, shoulder servo, spine, piston, carriage, claw shells. The [picture guide](../hardware/cad/01_arm/v15_on_the_robot/assembly_guide/HTFMORT_arm_v15_assembly_guide.pdf) shows every screw.
+4. Camera mount and OAK-D Lite, also with a [picture guide](../hardware/cad/02_camera/v15_on_the_robot/assembly_guide/HTFMORT_camera_assembly_guide.pdf).
 5. Control panel at the back, speaker box below it.
 
 <img src="../media/images/cad_speaker_mounting.jpg" alt="Mounting the speaker in its box" width="45%"> <img src="../media/images/cad_camera_support.jpg" alt="Assembling the new camera mount" width="50%">
@@ -71,6 +71,6 @@ The page is at `http://<address of the Pi>:8080`. The address is also on the rob
 2. **Workshop > I2C scan** lists 0x40, 0x41, 0x44, 0x50 and 0x6A on bus 1. The motor driver (0x26) on bus 2 appears once its power is on.
 3. Press ARM. Both relays click.
 4. Move one motor channel at a time and note which is which. The numbers go into `config.h`.
-5. Move each servo slowly to find its safe range.
+5. Move each servo slowly to find its safe range, then save it under **Workshop > Servos**. Our first shoulder servo burned because it kept pushing against the chassis.
 
 Then go on with [Calibration](calibration.md).

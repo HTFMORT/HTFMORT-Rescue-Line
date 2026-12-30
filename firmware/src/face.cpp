@@ -19,7 +19,9 @@
 #include "imu.h"
 #include "leds.h"
 #include "motors.h"
+#include "poses.h"
 #include "power.h"
+#include "servomap.h"
 #include "servos.h"
 #include "show.h"
 #include "stage.h"
@@ -963,7 +965,7 @@ enum Act : uint8_t { A_NONE, A_LOOK, A_WINK, A_YAWN, A_SNEEZE, A_FLY, A_BUBBLE, 
                      A_PONG, A_SCAN, A_STACHE, A_SHEEP, A_LIFTOFF, A_READ, A_LASER, A_HUM, A_SNOW, A_BENCH, A_CURLS, A_PUSHUP, A_FLEX, A_SIXSEVEN, A_COUNT };
 static Act act = A_NONE;
 static uint8_t lastActs[9];                // not again too soon
-static float actT = 0, actNext = 3, idleT = 0, sleepAt = 200;
+static float actT = 0, actNext = 3, idleT = 0, sleptT = 0;      // sleptT: idleT when it fell asleep
 static bool asleep = false;
 static int blNow = -1;                    // brightness of the screen now
 static float gazeX = 0, gazeY = 0, gazeNext = 0;
@@ -1625,6 +1627,52 @@ void onSong(const char *name) {           // a long name gets dots, so that it f
 }
 
 static float hit(float fr, float k = 5) { return expf(-fr * k); }                      // 1 on the beat, then it fades
+
+// Whatever it dances: on every beat the whole face jumps at you, and a big bass hit really hits it. It ducks just before, then
+// eyes and mouth fly open, it shakes, a ring runs outwards. Before a drop (the bass comes back after a break) it holds its breath.
+static float bangT = -100;
+static void punch(float pop, int side, bool drop, const Col &c0, const Col &c1, float &open) {
+  static float was = 99;
+  if (drop) noBlink = true;
+  float in = Beat::hitIn() - .02f;        // the screen needs a moment until the picture is there
+  bool next = in <= 0;
+  float t = next ? -in : Beat::hit(0) + .02f, p = next ? Beat::hitNext() : Beat::hitPower(0), gap = next ? Beat::hit(0) : Beat::hit(1) - Beat::hit(0);
+  bool bang = t < was && t < .15f, huge = p > .995f, own = shWant == STAR || shWant == HEART || goal[SHADES] > 0;      // (these keep their eyes)
+  was = t;
+  if (in < 90 && in > 0 && t > .25f) {    // it comes
+    bool d = Beat::hitNext() > .995f;
+    float k = d ? ease(clamp01(1 - in / .65f)) : clamp01(1 - in / .12f) * .45f;
+    for (int i : {EH0, EH1}) onBeat_[i] -= 36 * k;
+    onBeat_[EX] -= 9 * k; onBeat_[FY] += 20 * k; onBeat_[MW] -= 14 * k;
+    if (d) { onBeat_[FX] += sinf(T * 60) * 3 * k; open *= 1 - k; pop *= 1 - k; }
+  }
+  float b = t < .9f ? expf(-t * (huge ? 3.4f : 5.5f)) * (.62f + .38f * p) * (huge ? 1.25f : 1) : 0;
+  if (b > .03f) {
+    pop *= 1 - min(b, 1.0f);              // one jump at a time
+    if (!own && t < .4f) { shWant = BOX; goal[LT0] = goal[LT1] = goal[LB0] = goal[LB1] = 0; }                                     // eyes wide open
+    if (t < .4f) { shNow = shWant; blinkT = -1; noBlink = true; }                      // at once, not behind closed lids
+    for (int i : {EW0, EW1}) onBeat_[i] += 16 * b;
+    for (int i : {EH0, EH1}) onBeat_[i] += 20 * b;
+    onBeat_[EX] += 13 * b; onBeat_[FY] += 3 * b; onBeat_[MW] += 10 * b; onBeat_[PS] -= .35f * b;
+    onBeat_[FX] += sinf(t * 62) * 11 * b; onBeat_[ROT] += side * .09f * b;
+    open = max(open, 50 * min(b, 1.0f));
+    if (goal[SHADES] > 0) onBeat_[SHADES] -= .30f * b;                                 // the glasses hop
+  }
+  if (bang && T - bangT > .1f) {
+    bangT = T;
+    spawn(K_RING, 160, 118, 0, 0, 40, .42f, c1)->grow = 420;
+    if (gap > .5f || huge) sparks(160, 118, huge ? 12 : 6, c0, huge ? 230 : 180);
+    if (huge) { spawn(K_RING, 160, 118, 0, 0, 14, .55f, WHITE)->grow = 330; confetti(12); }
+  }
+  for (int i : {EW0, EW1}) onBeat_[i] += 9 * pop;
+  for (int i : {EH0, EH1}) onBeat_[i] += 9 * pop;
+  onBeat_[EX] += 5 * pop; onBeat_[MW] += 7 * pop; onBeat_[GLOW] += .25f * pop;
+  open += 13 * pop;
+  // and it lights up. Of hits that follow each other quickly only the first one: never more than 3 flashes a second
+  float w = clampf(max(.42f * pop, gap > .34f ? .65f * b : .18f * b), 0, .7f);
+  onBeat_[CR] = (255 - cur[CR]) * w; onBeat_[CG] = (255 - cur[CG]) * w; onBeat_[CB] = (255 - cur[CB]) * w;
+}
+
 static void songFace() {
   float ph = Beat::phase(.03f), en = Beat::energy(), lv = Beat::level(), size = .45f + .75f * en;
   int n = (int)floorf(ph), sd = Beat::seed(), one = n & 3, side = n & 1 ? 1 : -1, var = (sd + (n >> 4)) % 3;
@@ -1642,7 +1690,7 @@ static void songFace() {
   memset(onBeat_, 0, sizeof onBeat_);
   if (beat) beatPulse = 1;
   goal[BARSA] = .85f;
-  bool drop = Beat::drop(), hands = false;
+  bool drop = Beat::drop() || Beat::bassDrop(), hands = false;
   float slide = ease(clamp01(fr * 1.7f));                                               // gets there early, then waits for the next beat
   float swing = lerp(-side, side, slide);                                               // -1 .. 1 .. -1, one way per beat
   float open = 4 + 34 * lv;                                                             // sings along as loud as the song is
@@ -1746,6 +1794,7 @@ static void songFace() {
   } else if (en < .30f && Beat::dance() != Beat::ROBOT) {        // a quiet part: listens with half closed eyes
     goal[LT0] = goal[LT1] = max(goal[LT0], .26f);
   }
+  punch(hit(fr, 5.5f) * (one ? .85f : 1.2f) * (.5f + .5f * en) * (Beat::dance() == Beat::ROBOT ? .6f : 1), side, drop, c0, c1, open);
   if (Stage::sing() >= 0) {               // a show with lyrics: the mouth sings the words, and makes room for them
     open = open * .25f + 30 * Stage::sing();
     goal[FY] += 16;
@@ -1753,7 +1802,7 @@ static void songFace() {
   }
   goal[MO] = max(goal[MO] * .3f, open);
   if (open > 9) { goal[TEETH] = max(goal[TEETH], .8f); goal[TONGUE] = .8f; }
-  bool lights = en > .55f && (Beat::dance() == Beat::PARTY || Beat::dance() == Beat::STARS || Beat::dance() == Beat::HEADBANG || drop);
+  bool lights = en > .55f && (Beat::dance() == Beat::PARTY || Beat::dance() == Beat::STARS || Beat::dance() == Beat::HEADBANG || (drop && T - bangT > .5f));      // (not in the first moment: that has to be quick)
   F.li.on = lights;
   if (lights && frameN % 4 == 0) for (int i = 0; i < 3; i++) {   // every fourth picture: a whole screen is a lot to send
     F.li.x[i] = 160 + sinf(ph * .39f + i * 2.1f) * 150;
@@ -2264,32 +2313,36 @@ static bool acting() {
   return true;
 }
 
+static bool armDown(int deg) {            // nearer to the saved position "down" than to "up"?
+  return abs(deg - Poses::deg(Poses::ARM_DOWN)) < abs(deg - Poses::deg(Poses::ARM_UP));
+}
 static void idleFace() {
   static int shoulderWas = -1, clawWas = -1;
   static float armT = -10, clawT = -10;
-  int sh = Servos::angle(SV_SHOULDER_CH), cl = Servos::angle(SV_CLAW_L_CH);
+  int sh = Servos::angle(ServoMap::ch(ServoMap::SHOULDER)), cl = Servos::angle(ServoMap::ch(ServoMap::CLAW_L));
   bool moving = Motors::outputPct(MOTOR_LEFT_CH) || Motors::outputPct(MOTOR_RIGHT_CH), pist = Motors::outputPct(PISTON_CH) != 0;
   if (sh != shoulderWas) { if (shoulderWas >= 0 && sh >= 0) armT = T; shoulderWas = sh; }
   if (cl != clawWas) { if (clawWas >= 0 && cl >= 0) clawT = T; clawWas = cl; }
   bool busy = moving || pist || T - armT < 1.2f || T - clawT < 1.2f;
   bool ball = ballX >= 0 && millis() - ballMs < 900;
   if (busy) { idleT = T; dropAct(3); }
-  if (asleep && (busy || idleT > sleepAt - 200)) { asleep = false; doReact(R_WAKE, 1.2f); }
+  if (asleep && (busy || idleT > sleptT)) { asleep = false; doReact(R_WAKE, 1.2f); }      // only when something happened since then
 
   if (busy) {                             // driven from the web page: it looks where it goes
     wear(moving ? FOCUS : CURIOUS);
     if (moving) goal[MK] = 10;
     if (moving) steerLook();
-    if (T - armT < 1.2f || pist) { goal[PY] = pist ? -.2f : (sh > (SHOULDER_UP_DEG + SHOULDER_DOWN_DEG) / 2 ? .85f : -.85f); goal[EH0] = goal[EH1] = 94; }
+    if (T - armT < 1.2f || pist) { goal[PY] = pist ? -.2f : (armDown(sh) ? .85f : -.85f); goal[EH0] = goal[EH1] = 94; }
     if (T - clawT < 1.2f || (cl >= 0 && T - clawT < 2.5f)) {      // the mouth does what the claw does
-      float o = clamp01((cl - CLAW_L_CLOSED_DEG) / float(CLAW_L_OPEN_DEG - CLAW_L_CLOSED_DEG));
+      int shut = Poses::deg(Poses::CLAW_L_CLOSED), way = Poses::deg(Poses::CLAW_L_OPEN) - shut;
+      float o = way ? clamp01((cl - shut) / float(way)) : 0;
       goal[MO] = 2 + o * 40; goal[MW] = 30; goal[TEETH] = 1; goal[TONGUE] = o; goal[MK] = 4;
     }
     return;
   }
   if (sees() && seeS > .12f && !asleep) idleT = max(idleT, T - 60);       // not alone: stays awake
   if (asleep && sees() && seeS > .45f && T - noticeT > .5f) { asleep = false; idleT = T; doReact(R_WAKE, 2.4f, 1); }
-  if (T - idleT > 180 && !ball) asleep = true;                    // three quiet minutes: sleeps
+  if (!asleep && T - idleT > 180 && !ball) { asleep = true; sleptT = idleT; }             // three quiet minutes: sleeps
   if (asleep) {
     wear(ASLEEP);
     float br = sinf(T * 1.5f);
@@ -2411,9 +2464,11 @@ static void think() {
     }
   }
 
+  bool film = Stage::draws() && Stage::scene() == Stage::VIDEO;     // a video comes before the face of the jackpot
+  if (film && (react == R_JACK || react == R_DIZZY)) react = R_NONE;
   if (reacting()) {}
   else if (running()) runFace();
-  else if (party) partyFace();
+  else if (party && !film) partyFace();
   else if (picking() && T - wordT < (word >= W_GOT ? 4 : 60)) pickFace();
   else if (ended() && T - wordT < 9) endFace();
   else if (Beat::live()) songFace();

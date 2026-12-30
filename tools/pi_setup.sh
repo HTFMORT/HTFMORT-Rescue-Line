@@ -117,6 +117,15 @@ RestartSec=5
 WantedBy=multi-user.target
 EOF
 
+# SHUTDOWN in the page's console: the server may switch the Pi off without a password (this one command, nothing else)
+if ! sudo -k -n true 2>/dev/null; then
+  T=$(mktemp); echo "$(id -un) ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff" > "$T"
+  if sudo visudo -cqf "$T"; then sudo install -m 0440 -o root -g root "$T" /etc/sudoers.d/090_htfmort-shutdown
+  else echo "   SHUTDOWN: could not set the permission"; fi
+  rm -f "$T"
+fi
+sudo -k -n -l /usr/bin/systemctl poweroff > /dev/null 2>&1 && echo "   SHUTDOWN in the console: allowed" || echo "   SHUTDOWN in the console: NOT allowed"
+
 echo "== 3/3 (re)start"
 sudo systemctl daemon-reload
 sudo systemctl stop htfmort-panel 2>/dev/null

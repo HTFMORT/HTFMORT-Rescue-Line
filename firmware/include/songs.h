@@ -49,6 +49,6 @@ static const Song CHARGE_SONG = {"Charge", CHARGE, sizeof(CHARGE) / sizeof(Note)
 static const Song FUNERAL_SONG = {"Funeral", FUNERAL, sizeof(FUNERAL) / sizeof(Note)};
 // party mood -> song (-1 = police siren): CHILL, DISCO, RAVE, FIRE, OCEAN, LOVE, RAINBOW, POLICE
 static const int8_t MOOD_SONG[] = {3, 4, 5, 6, 7, 8, 0, -1};
-static const uint8_t JACKPOT_SONG = 0;   // Jingle Bells
+static const uint8_t JACKPOT_SONG = 4;   // Tetris
 
 }  // namespace Songs

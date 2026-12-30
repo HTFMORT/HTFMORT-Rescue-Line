@@ -1,7 +1,16 @@
 """
 Sphere detection on the OAK-D Lite frames.
 
-Two detectors run on every frame (640x480) and are merged:
+Setting "finder": who looks for the balls?
+   "ai"      = BallNet, HTFMORT's own small trained network (models/ballnet.onnx).
+               It knows silver and black balls by their look and works like YOLO:
+               one look at the whole picture, 40 x 30 cells, each cell says
+               "ball here?", where its centre is and how big it is.
+   "classic" = the two methods below, without any training.
+   "both"    = both together. If the network can't be loaded, "classic" is used.
+ The depth camera and the floor check the network's balls too: size, on the floor.
+
+The classic way: two detectors run on every frame (640x480) and are merged:
 
  A. Shape (colour image): OpenCV HoughCircles finds circles, then at least
     `min_cover` of the circle's outline must have a real brightness step
@@ -24,6 +33,7 @@ import logging
 import math
 import threading
 import time
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -33,6 +43,9 @@ import linevision
 log = logging.getLogger("vision")
 
 DEFAULTS = {
+    "finder": "ai",           # ai = trained network | classic = circles + depth bumps | both
+    "ai_min": 0.5,            # how sure (0..1) the network must be about a new ball; a ball that is already a target
+                              # needs only 0.6 x this, so it isn't lost in a bad frame
     "method": "alt",          # alt = HOUGH_GRADIENT_ALT (fast, strict) | both = + HOUGH_GRADIENT at half size (slow on patterned floors)
     "blur": 5,                # median blur size (odd)
     "canny": 140,             # Canny high threshold (Hough + edges view)
@@ -107,9 +120,55 @@ def _label(img, text, x, y, bg):
     cv2.putText(img, text, (x + 3, y - 1), font, 0.45, (255, 255, 255), 1, cv2.LINE_AA)
 
 
+class BallNet:
+    """HTFMORT's own ball network. Picture 320 x 240 in, 5 numbers for each of the 40 x 30 cells out:
+    silver?, black?, dx, dy (from the cell to the ball's centre, in cells), log(radius / 8 px)."""
+    W, H, CELL = 320, 240, 8
+    NAMES = ("silver", "black")
+
+    def __init__(self, path):
+        self.net = cv2.dnn.readNet(str(path))
+        self.ms = 0.0
+        self.find(np.zeros((480, 640, 3), np.uint8), 0.5)      # a broken file shows here, not in a run
+
+    def find(self, bgr, thr):
+        """-> [(x, y, r, name, score)] in pixels of the picture, best first."""
+        t0 = time.time()
+        h, w = bgr.shape[:2]
+        k = min(self.W / w, self.H / h)
+        small = cv2.resize(bgr, (round(w * k), round(h * k)), interpolation=cv2.INTER_AREA)
+        if small.shape[:2] != (self.H, self.W):                # another shape: fill up below / right
+            small = cv2.copyMakeBorder(small, 0, self.H - small.shape[0], 0, self.W - small.shape[1], cv2.BORDER_REPLICATE)
+        self.net.setInput(cv2.dnn.blobFromImage(small, 1 / 255))
+        o = self.net.forward()[0]
+        p = 1 / (1 + np.exp(-np.clip(o[:2], -30, 30)))
+        found = []
+        for c in range(2):
+            peak = (p[c] >= thr) & (p[c] >= cv2.dilate(p[c], np.ones((3, 3), np.uint8)))
+            for iy, ix in zip(*np.nonzero(peak)):
+                r = math.exp(min(4.0, float(o[4, iy, ix]))) * self.CELL
+                found.append(((ix + 0.5 + float(o[2, iy, ix])) * self.CELL / k, (iy + 0.5 + float(o[3, iy, ix])) * self.CELL / k,
+                              r / k, self.NAMES[c], float(p[c, iy, ix])))
+        found.sort(key=lambda b: -b[4])
+        keep = []
+        for b in found:                                        # the same ball twice: keep the surer one
+            if all(math.hypot(b[0] - a[0], b[1] - a[1]) > 0.6 * max(a[2], b[2]) for a in keep):
+                keep.append(b)
+        self.ms = 0.8 * self.ms + 0.2 * (time.time() - t0) * 1000
+        return keep
+
+
 class Detector:
+    MODEL = Path(__file__).resolve().parent / "models" / "ballnet.onnx"
+
     def __init__(self, params=None):
         self.p = dict(DEFAULTS)
+        self.ai, self.ai_err = None, ""
+        try:
+            self.ai = BallNet(self.MODEL)
+        except Exception as e:
+            self.ai_err = (str(e).strip().splitlines() or ["?"])[-1][:120]
+            log.error("ball network not loaded, using the classic way: %s", self.ai_err)
         if params:
             self.p.update({k: v for k, v in params.items() if k in DEFAULTS})
         self.floor = None          # last floor plane (n, d) in camera frame, mm: n.P + d = height above floor
@@ -286,8 +345,38 @@ class Detector:
                 return f"floating {d['float']:.0f}mm"
         return ""
 
-    def detect(self, bgr, depth, K):
+    def finder(self):
+        """Who really looks for the balls now: "ai", "classic" or "both"."""
+        f = self.p["finder"] if self.p["finder"] in ("ai", "both") else "classic"
+        return f if self.ai is not None else "classic"
+
+    def _ai_check(self, d, K, floor):
+        """The network says ball. Can it be one, here on the floor and this big? -> reason or ''."""
+        p, fx = self.p, K[0]
+        if floor is not None and p["on_floor"]:
+            zd, dd = d["Z"], d["D"]
+            d["Z"] = d["D"] = None
+            why = self._floor_check(d, K)              # only the geometry: sets D_floor
+            if why:
+                return why
+            if zd is not None and 0.65 < dd / max(d["D_floor"], 1) < 1.5:
+                d["Z"], d["D"] = zd, dd                # depth and geometry agree
+            else:
+                d["D"] = d["D_floor"]                  # a mirror ball fools the depth camera: don't use it
+            if d["Z"] is not None:
+                n, dpl = floor
+                ray = np.array([(d["x"] - K[2]) / K[0], (d["y"] - K[3]) / K[1], 1.0])
+                d["pop"] = float(n @ (ray * d["Z"]) + dpl)
+                if p["need_3d"] and d["pop"] < p["min_pop_mm"] and d["score"] < 0.6:
+                    return f"flat {d['pop']:.0f}mm"
+        if d["D"] is not None and not (p["min_diam_mm"] <= d["D"] <= p["max_diam_mm"]):
+            return f"size {d['D']:.0f}mm"
+        return ""
+
+    def detect(self, bgr, depth, K, known=()):
+        """known: the targets of the last frame, [(x, y, r), ...]"""
         p = self.p
+        finder = self.finder()
         h, w = bgr.shape[:2]
         fx = K[0]
         gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
@@ -295,24 +384,25 @@ class Detector:
         blur = cv2.medianBlur(gray, k) if k > 1 else gray
         hi = float(p["canny"])
         edges = cv2.Canny(blur, hi / 2, hi)
-        gx = cv2.Sobel(blur, cv2.CV_32F, 1, 0, ksize=3)
-        gy = cv2.Sobel(blur, cv2.CV_32F, 0, 1, ksize=3)
         hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
-        chroma = None
-        if p["color_pass"]:
-            # colour edges: per pixel keep the strongest of brightness / red-green / blue-yellow
-            lab = cv2.cvtColor(cv2.medianBlur(bgr, k) if k > 1 else bgr, cv2.COLOR_BGR2LAB)
-            mag = gx * gx + gy * gy
-            for i in (1, 2):
-                cx_ = cv2.Sobel(lab[..., i], cv2.CV_32F, 1, 0, ksize=3) * 2.0
-                cy_ = cv2.Sobel(lab[..., i], cv2.CV_32F, 0, 1, ksize=3) * 2.0
-                m2 = cx_ * cx_ + cy_ * cy_
-                sel = m2 > mag
-                gx = np.where(sel, cx_, gx)
-                gy = np.where(sel, cy_, gy)
-                mag = np.maximum(mag, m2)
-            half = (bgr.shape[1] // 2, bgr.shape[0] // 2)
-            chroma = [_stretch(cv2.resize(lab[..., i], half, interpolation=cv2.INTER_AREA)) for i in (1, 2)]
+        chroma = gx = gy = None
+        if finder != "ai":
+            gx = cv2.Sobel(blur, cv2.CV_32F, 1, 0, ksize=3)
+            gy = cv2.Sobel(blur, cv2.CV_32F, 0, 1, ksize=3)
+            if p["color_pass"]:
+                # colour edges: per pixel keep the strongest of brightness / red-green / blue-yellow
+                lab = cv2.cvtColor(cv2.medianBlur(bgr, k) if k > 1 else bgr, cv2.COLOR_BGR2LAB)
+                mag = gx * gx + gy * gy
+                for i in (1, 2):
+                    cx_ = cv2.Sobel(lab[..., i], cv2.CV_32F, 1, 0, ksize=3) * 2.0
+                    cy_ = cv2.Sobel(lab[..., i], cv2.CV_32F, 0, 1, ksize=3) * 2.0
+                    m2 = cx_ * cx_ + cy_ * cy_
+                    sel = m2 > mag
+                    gx = np.where(sel, cx_, gx)
+                    gy = np.where(sel, cy_, gy)
+                    mag = np.maximum(mag, m2)
+                half = (bgr.shape[1] // 2, bgr.shape[0] // 2)
+                chroma = [_stretch(cv2.resize(lab[..., i], half, interpolation=cv2.INTER_AREA)) for i in (1, 2)]
         blobs = []
         if depth is not None and p["depth_blobs"]:
             try:
@@ -373,6 +463,25 @@ class Detector:
                 return f"flat {d['pop']:.0f}mm"
             return ""
 
+        # the trained network
+        cands = []
+        sure = float(p["ai_min"])
+        for (x, y, r, name, score) in (self.ai.find(bgr, 0.6 * sure) if finder != "classic" else []):
+            if score < sure and not any(math.hypot(x - q[0], y - q[1]) < 0.8 * q[2] + 12 and 0.6 < r / max(q[2], 1) < 1.7 for q in known):
+                continue
+            d = describe(x, y, r, "ai", score)         # "cover" = how sure the network is
+            if d is None:
+                continue
+            d["color"], d["score"] = name, round(score, 2)
+            if any(z[0] <= x <= z[2] and z[1] <= y <= z[3] for z in zones):
+                d["ok"], d["why"] = False, "ignored"
+            else:
+                why = self._ai_check(d, K, floor)
+                d["ok"], d["why"] = not why, why
+            cands.append(d)
+        if finder == "ai":
+            return cands, edges
+
         # A: circles, cheapest test first (outline), then the rest for the best ones
         circ = []
         for (x, y, r) in self._hough(blur, hi, chroma):
@@ -380,7 +489,7 @@ class Detector:
             if cov is not None:
                 circ.append((cov, x, y, r))
         circ.sort(reverse=True)
-        used, cands = set(), []
+        used = set()
         for cov, x, y, r in circ[: int(p["max_cands"])]:
             d = describe(x, y, r, "shape", cov)
             if d is None:
@@ -411,7 +520,7 @@ class Detector:
                 d["ok"], d["why"] = False, "ignored"
             cands.append(d)
         # drop duplicates: keep the accepted / better-outlined one
-        cands.sort(key=lambda c: (not c["ok"], -c["cover"]))
+        cands.sort(key=lambda c: (not c["ok"], c["src"] != "ai", -c["cover"]))
         final = []
         for c in cands:
             if c["ok"] and any(f["ok"] and math.hypot(f["x"] - c["x"], f["y"] - c["y"]) < max(f["r"], c["r"])
@@ -678,7 +787,8 @@ class VisionRunner:
                                    "t": t, "seq": seq, "K": K, "line": obs}
                 continue
             try:
-                cands, edges = self.det.detect(bgr, depth, K)
+                cands, edges = self.det.detect(bgr, depth, K, [(q["x"] + q["vx"], q["y"] + q["vy"], q["r"])
+                                                               for q in self.trk.tracks.values() if q.get("conf")])
                 tracks = self.trk.update([c for c in cands if c["ok"]], int(self.det.p["confirm"]), t)
                 self._follow(bgr, depth, t)
                 tracks = {k: dict(v) for k, v in tracks.items()}
@@ -716,6 +826,11 @@ class VisionRunner:
             return None
 
     # ---- public helpers -------------------------------------------------
+    def finder_info(self):
+        """For the page: who looks for the balls, how long the network needs, why it can't."""
+        d = self.det
+        return {"finder": d.finder(), "ai_ms": round(d.ai.ms, 1) if d.ai else None, "ai_err": d.ai_err}
+
     def snapshot(self):
         with self.lock:
             return self.latest
@@ -747,6 +862,14 @@ class VisionRunner:
         D = t["D"] or self.det.p["nominal_diam_mm"]
         return K[0] * D / (2 * max(t["r"], 1)) - D / 2
 
+    def line_length(self):
+        """The length of the black line in view, as drawn in the picture: {"mm", "to": crossing | end | view}, or None."""
+        s = self.snapshot()
+        if not s or s.get("line") is None:
+            return None
+        r = self.line.ruler(s["bgr"], s["K"], s["seq"])
+        return {"mm": round(r["mm"]), "to": r["to"]} if r else None
+
     # ---- drawing --------------------------------------------------------
     def render(self, view="overlay", show_all=False, quality=70, size=None):
         s = self.snapshot()
@@ -763,8 +886,11 @@ class VisionRunner:
                 info = self.overlay_info() or {}
             except Exception:
                 info = {}
-        if view == "line" or (view == "edges" and s.get("edges") is None):
-            img = self.line.render(info.get("line_draw"), scale=3) if s.get("line") is not None else \
+            ld = info["line_draw"] = dict(info.get("line_draw") or {})
+            if view in ("cal", "overlay") and "not running" in (ld.get("hud") or ""):       # calibrating: how long the line in view is
+                ld.update(ruler=self.line.ruler(bgr, s["K"], s["seq"]), ruler_text=not size)
+        if view in ("line", "cal") or (view == "edges" and s.get("edges") is None):    # cal: with everything that counts as green or red
+            img = self.line.render(dict(info.get("line_draw") or {}, colours=view == "cal"), scale=3) if s.get("line") is not None else \
                 cv2.putText(np.zeros((240, 300, 3), np.uint8), "line view off", (60, 120),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.6, (200, 200, 200), 1)
             if size:

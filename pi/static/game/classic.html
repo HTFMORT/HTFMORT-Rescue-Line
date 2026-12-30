@@ -563,7 +563,7 @@ function onMsg(m) {
   if (m.type === "reply") { const r = pending.get(m.id); if (r) { pending.delete(m.id); r(m); } return; }
   if (m.type === "hello") { for (const [ch, a] of Object.entries(m.sv_last || {})) rememberSv(+ch, a); setup(m.config, m.sim); if (m.tel) render(m.tel); if (m.info) showInfo(m.info); camConnect(m.cam); return; }
   if (m.type === "vision") { renderVision(m); renderLine(m.line); return; }
-  if (m.type === "config") { cfg = m.config; buildArm(); buildTuning(); buildLine(); return; }
+  if (m.type === "config") { const chs = c => JSON.stringify((c?.servos || []).map(s => s.ch)), mv = chs(cfg) !== chs(m.config); cfg = m.config; if (mv) buildServos(cfg.servos || []); buildArm(); buildTuning(); buildLine(); return; }
   if (m.type === "tel") { render(m.data); return; }
   if (m.type === "link") {
     setPill("#pStm", m.stm32 ? "ok" : "bad", m.stm32 ? `STM32 ${m.rtt != null ? m.rtt + " ms" : ""}`.trim() : "STM32 no data");

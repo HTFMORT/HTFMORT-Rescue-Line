@@ -95,9 +95,11 @@ The numbers run the other way on the screen, so a straight cable leaves it dark.
 |---|---|
 | Motor M1 / M2 | left / right track |
 | Motor M4 | arm piston |
-| Servo 0 | shoulder |
+| Servo 1 | shoulder (channel 0 before the servo was replaced) |
 | Servo 3 | camera tilt |
 | Servo 4 / 7 | right / left claw |
+
+The servo channels can be changed on the page under **Workshop > Servos > Channels**, the STM32 remembers them.
 
 ## Speaker (on the Raspberry Pi)
 

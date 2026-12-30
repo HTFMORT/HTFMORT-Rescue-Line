@@ -40,7 +40,7 @@ async def main():
             await p.do(cmd="ARM 1"); await asyncio.sleep(.3); r = await D(False, True); ok(not r[0], f"arm in an unknown place: {r[1]}")
             async def ready(tracks=True, arm=False, wild=3):
                 for f in ("VB", "TILT", "AMPS", "DEAD"): (PI / f).unlink(missing_ok=True)
-                await asyncio.sleep(.4); await p.do(cmd="ARM 1"); [await p.do(cmd=x) for x in ("SERVO 0 103", "SERVO 7 174", "SERVO 4 60")]; await p.do(op="dance_set", params={"wild": wild}); await song(); await asyncio.sleep(.7); r = await D(tracks, arm)
+                await asyncio.sleep(.4); await p.do(cmd="ARM 1"); [await p.do(cmd=x) for x in ("SERVO 1 103", "SERVO 7 174", "SERVO 4 60")]; await p.do(op="dance_set", params={"wild": wild}); await song(); await asyncio.sleep(.7); r = await D(tracks, arm)
                 if not r[0]: ok(False, f"does not start: {r}"); return
                 t0 = time.time()                                    # wait until the tracks really run (or the arm moves)
                 while time.time() - t0 < 9:

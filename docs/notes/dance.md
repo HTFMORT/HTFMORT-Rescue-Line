@@ -7,7 +7,7 @@ Armed by hand, a song is heard (robot speaker or this device) and a button was p
 It ends by itself: STOP, disarm, relay off, the button on the robot, any command by hand, song over / paused / changed, a run or ball collecting starts (the dance is ended first), the page that started it is gone (2.5 s without a call; the last page closed: at once), no data from the STM32 (0.8 s), robot tilted more than 20 degrees, battery under 10.7 V. Under 11.1 V only the gentlest level. Below that: the firmware's dead-man, 0.4 s.
 
 ## Moves
-- Planned for the whole song from its beats: rock, sway, twist, stutter, shimmy, and from level 2 a full turn (gyro ends it, one way, then the other). Pairs add up to zero; the gyro corrects the direction. Forward and back can't be measured (no encoders).
+- Planned for the whole song from its beats: rock, sway, twist, stutter, shimmy, and from level 2 a full turn (gyro ends it, one way, then the other). Pairs add up to zero; the gyro corrects the direction. Forward and back isn't measured (written before the track encoders were switched on, Dec 27).
 - Tracks 45 to 70 % real power. They stand at least 0.07 s before they go the other way (gears, motor driver, supply). Commands go out 0.10 s early, for the arm 0.14 s: guesses, the slider moves both.
 - Shoulder: from the taught Carry 4 to 14 degrees UP and back, never below Carry, one bar of 8 it rests. Claws between 12 % and 52 % of the way to open, never pressed shut. Piston not used: 15 mm/s is too slow.
 - Both on: the arm joins in 1 bar of 4, the shoulder in 1 of 8, and then the tracks stand still, so both never pull at the same time.
@@ -22,3 +22,6 @@ It ends by itself: STOP, disarm, relay off, the button on the robot, any command
 
 ## Open: the real robot decides
 - First Arm + claws alone, tracks off, Gentle, hands away. Then Tracks, Gentle, 1 m free all round. Does it sit on the beat (Earlier / Later), how far does it wander, servo current and warmth after a whole song.
+
+## Servo protection (Dec 27, 2026)
+- The dance now stops its arm at 4.5 A or at the limit of the firmware's protection, whichever is lower, so it ends gently before the protection drops the arm. It keeps inside the shoulder limits and doesn't start while the servos are relaxed. If the protection fires, the dance is off. `t_stop.py` and `t_moves.py` run again: fine. See `hwtest-firmware.md`, last section.

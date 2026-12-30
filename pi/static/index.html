@@ -13,6 +13,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <symbol id="i-robot" viewBox="0 0 32 32"><path d="M8 9h16l3 4v8l-3 3H8l-3-3v-8zM16 9V4M11 15h3v3h-3zM18 15h3v3h-3zM9 24v4M23 24v4"/></symbol>
   <symbol id="i-line" viewBox="0 0 32 32"><path d="M10 29v-7l12-9V3M4 29V3M28 29V3"/><path d="M10 25v-3l12-9V8" stroke-width="4"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 32 32"><path d="M4 11V4h7M21 4h7v7M28 21v7h-7M11 28H4v-7"/><path d="M16 9l7 7-7 7-7-7zM16 14v4M14 16h4"/></symbol>
   <symbol id="i-drive" viewBox="0 0 32 32"><path d="M16 3v7M16 22v7M3 16h7M22 16h7M16 3l-3 3M16 3l3 3M16 29l-3-3M16 29l3-3M3 16l3-3M3 16l3 3M29 16l-3-3M29 16l-3 3"/><path d="M12 12h8v8h-8z"/></symbol>
   <symbol id="i-rescue" viewBox="0 0 32 32"><circle cx="16" cy="19" r="6"/><path d="M16 3v4M16 7c-7 0-11 5-11 12l4 6M16 7c7 0 11 5 11 12l-4 6"/></symbol>
   <symbol id="i-shop" viewBox="0 0 32 32"><path d="M20 5a7 7 0 0 0-7 9L4 23l5 5 9-9a7 7 0 0 0 9-8l-5 4-4-4 4-5z"/></symbol>
@@ -51,6 +52,7 @@
 <nav class="rail" id="rail"><i class="railsel" id="railSel"></i>
   <button data-tab="robot"><svg><use href="#i-robot"/></svg><span>Robot</span></button>
   <button data-tab="line"><svg><use href="#i-line"/></svg><span>Line</span></button>
+  <button data-tab="cal"><svg><use href="#i-cal"/></svg><span>Calibrate</span></button>
   <button data-tab="drive"><svg><use href="#i-drive"/></svg><span>Drive</span></button>
   <button data-tab="rescue"><svg><use href="#i-rescue"/></svg><span>Rescue</span></button>
   <button data-tab="shop"><svg><use href="#i-shop"/></svg><span>Workshop</span></button>
@@ -112,7 +114,7 @@
 <!-- ================= LINE ================= -->
 <section class="screen" id="s-line" hidden>
   <div class="g-line">
-    <div class="stagecol">
+    <div class="stagecol" data-stage="line">
       <div class="stage" id="slotLine">
         <div class="stagebtns" id="lineViews"><button class="chip sel" data-v="3d">3D</button><button class="chip" data-v="top">Top</button><button class="chip" data-v="side">Side</button><button class="chip" data-v="map" title="Only the floor picture, without the 3D robot">Map</button><button class="chip" data-v="cam">Camera</button><button class="chip tog on" data-t="dims">Sizes</button><button class="chip tog" data-t="ghost" title="See the line through the robot">X-ray</button></div>
         <div class="camslot" data-cam="line" hidden></div>
@@ -166,13 +168,12 @@
           <button class="sm tog" id="lnDip" title="Switch 1 starts / stops the run">Switch 1</button>
           <button class="sm tog" id="lnLearn" title="After each green turn, see where the new line is and correct Turn after crossing mm by itself">Learn turn point</button>
           <button class="sm tog" id="lnCorners" title="Sharp corners (no green): drive up to the corner and turn there with the gyro, instead of steering at what the camera sees (it cuts the corner and loses the line). Zigzags too.">Corners</button>
+          <button class="sm tog" id="lnMap" title="Drive along the line as a map: at every bend up to its point, then turn as much as the line does (octagon, zigzag, half square, 90°). Off: the way of driving before Dec 30.">Line map</button>
           <button class="sm tog" id="lnMem" title="Remember the line: the camera sees nothing of the last ~19 cm in front of the turning centre. On: the robot remembers the line there and drives along it. Off: it steers at what the camera sees, like before.">Remember line</button>
           <button class="sm tog" id="lnRec" title="Record every run by itself: camera and map, next to its log. Watch it under Run logs and pictures. When all recordings together pass 2 GB, the oldest one goes.">Record runs</button>
           <button class="sm tog" id="lnBeeps" title="Beeps: green crossing short high = turn left / right, long low = both sides, turn round; red strip = low-high">Beeps</button>
         </div>
-        <div class="callout"><button id="lnGreenCal" class="go">Calibrate green</button>
-          <div class="hint">Put one or more green squares in front of the robot, where the map shows floor, then press. It measures their colour and the floor's
-            and sets the three green settings so the squares are found and the floor isn't. Do it on the real field, in the light you'll run in.</div></div>
+        <div class="row wrap"><button class="sm" data-go="cal">Calibration</button><span class="hint">Black, green, red and silver are set there, with the picture beside it.</span></div>
         <div id="lnSee" class="tune"></div>
       </div>
       <div class="stack" data-pane="line:campos" hidden>
@@ -180,11 +181,64 @@
           <ol class="steps"><li>Tilt the camera down with its slider until the map shows the floor from just in front of the robot. <button id="lnTiltSave">Save tilt</button></li>
             <li>Put the shoulder and both claws where they should ride during the run: off the floor, out of the camera's view, claws closed.
               Every run starts with them there, and they go back there after the evacuation zone. <button id="lnArmSave" title="Shoulder + both claws: where they stay while following the line">Save arm pose</button></li>
-            <li>Put the robot centred on a <b>straight</b> line, pointing along it. The depth camera measures the camera's tilt, roll and height from the floor,
-              the line its turn and side offset. Then the line must look straight up the middle of the map, about as wide as the real tape (20-24 mm). <button id="lnCal" class="go">Calibrate on a straight line</button></li></ol>
+            <li>Calibrate the camera position, on the Calibrate page. <button data-go="cal">Calibration</button></li></ol>
         </div>
         <div class="servoslot" data-servo="line"></div>
-        <div class="plate"><h2>Camera position</h2><div id="lnCam" class="tune"></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CALIBRATE ================= -->
+<section class="screen" id="s-cal" hidden>
+  <div class="g-line">
+    <div class="stagecol" data-stage="cal"></div>
+    <div class="side" id="calSide">
+      <div class="plate hot"><h2>Calibration <small id="calLive">Preview is off</small></h2>
+        <div class="row wrap"><button class="tog" id="calPrev" title="Run the line vision without driving (camera + map)">Preview</button><div class="calsee" id="calSee"><span data-k="line">Black</span><span data-k="green">Green</span><span data-k="red">Red</span><span data-k="silver">Silver</span></div></div>
+        <div class="hint"><b>On a new field:</b> calibrate the colours, in the light of the run. The camera position can stay from home, unless the camera or its tilt has moved.
+          The map paints what the robot takes for black (violet), green and red. Nothing here makes the robot drive.</div>
+      </div>
+      <div class="plate" data-cal="black"><h2>Black line <small></small></h2>
+        <div class="hint first">Any piece of line works: straight, curve, zigzag or beside a gap. The map should show at least 6 cm of it and mostly floor.</div>
+        <div class="row wrap"><button class="go" data-do="black">Calibrate black</button><button class="sm" data-undo="black" hidden>Undo</button></div>
+        <div class="hint note" data-out="black"></div>
+        <details><summary>Set it by hand</summary><div class="tune" id="calBlack"></div></details>
+      </div>
+      <div class="plate" data-cal="green"><h2>Green squares <small></small></h2>
+        <div class="hint first">Put one or more green squares in front of the robot, where the map shows floor.</div>
+        <div class="row wrap"><button class="go" data-do="green">Calibrate green</button><button class="sm" data-undo="green" hidden>Undo</button></div>
+        <div class="hint note" data-out="green"></div>
+        <details><summary>Set it by hand</summary><div class="tune" id="calGreen"></div></details>
+      </div>
+      <div class="plate" data-cal="red"><h2>Red goal strip <small></small></h2>
+        <div class="hint first">Put the red strip in front of the robot, only the field around it. A carpet or a red mat edge in view can spoil it.</div>
+        <div class="row wrap"><button class="go" data-do="red">Calibrate red</button><button class="sm" data-undo="red" hidden>Undo</button></div>
+        <div class="hint note" data-out="red"></div>
+        <details><summary>Set it by hand</summary><div class="tune" id="calRed"></div></details>
+      </div>
+      <div class="plate" data-cal="silver"><h2>Silver strip <small></small></h2>
+        <div class="hint first">The entrance of the evacuation zone. Robot straight in front of it, 5 to 15 cm away. Calibrate black first.</div>
+        <div class="row wrap"><button class="go" data-do="silver">Calibrate silver</button><button class="sm" data-undo="silver" hidden>Undo</button></div>
+        <div class="hint note" data-out="silver"></div>
+        <details><summary>Set it by hand</summary><div class="tune" id="calSilver"></div></details>
+      </div>
+      <div class="plate" data-cal="camera"><h2>Camera position <small></small></h2>
+        <div class="hint first">Robot centred on a <b>straight</b> line, pointing along it. The depth camera measures tilt, roll and height, the line measures turn and side offset.
+          No straight line? <b>Only tilt and height</b> needs just floor and keeps the rest.</div>
+        <div class="row wrap"><button class="go" data-do="camera">Calibrate on a straight line</button><button data-do="tilt">Only tilt and height</button><button class="sm" data-undo="camera" hidden>Undo</button></div>
+        <div class="row wrap"><button class="sm tog" id="calStraight" title="On: a line that bends, has a gap or a crossing is refused and nothing changes. Off: it calibrates anyway and only warns">Refuse bent lines</button><span class="hint">Off = it calibrates anyway and only warns.</span></div>
+        <div class="hint note" data-out="camera"></div>
+        <details><summary>Set it by hand</summary><div class="tune" id="lnCam"></div></details>
+      </div>
+      <div class="plate" data-cal="way"><h2>Driven distance <small></small></h2>
+        <div class="hint first">How many mm one encoder count is. Press Start here, drive exactly 1 m straight ahead on the Drive page, come back and save.</div>
+        <div class="row wrap"><button id="calZero">Start here</button><span class="v" id="calCnt">--</span></div>
+        <div class="row wrap"><label class="in">It drove <input type="number" class="num" id="calMm" min="200" max="5000" value="1000"> mm</label><button class="go" data-do="way">Save</button><button class="sm" data-undo="way" hidden>Undo</button></div>
+        <div class="hint note" data-out="way"></div>
+      </div>
+      <div class="plate"><h2>Set somewhere else</h2>
+        <div class="row wrap"><button class="sm" data-go="shop:servos">Servo limits and positions</button><button class="sm" data-go="line:campos">Camera tilt and arm for the run</button><button class="sm" data-go="rescue:arm">Pickup spot</button><button class="sm" data-go="robot">Zero yaw</button></div>
       </div>
     </div>
   </div>
@@ -205,6 +259,17 @@
       <div class="row"><label>Max speed</label><input type="range" id="maxSpd" min="10" max="100" step="5" class="grow"><span class="num2" id="maxSpdTxt">50%</span></div>
       <div class="row"><label>Turn power</label><input type="range" id="turnPct" min="30" max="100" step="5" class="grow"><span class="num2" id="turnPctTxt">70%</span></div>
       <div class="hint">Drag the pad or use W A S D / arrow keys. Space or Esc = STOP. The motors stop by themselves 0.4 s after you let go. Max speed = driving straight; Turn power = turning on the spot (tracks need about 60 %+ to spin).</div>
+    </div>
+    <div class="plate encp"><h2>Encoders<button class="sm" id="encZero" title="Starts Since zero and Driven again at 0, only on this page. The counters of the motor driver and the line program are not touched.">Set to 0</button></h2>
+      <div class="encg">
+        <span></span><b id="encNL">Left</b><b id="encNR">Right</b>
+        <span>Reading</span><i id="encTL">--</i><i id="encTR">--</i>
+        <span>Since zero</span><i id="encCL">--</i><i id="encCR">--</i>
+        <span>Driven</span><i id="encML">--</i><i id="encMR">--</i>
+        <span>Speed</span><i id="encVL">--</i><i id="encVR">--</i>
+        <span>State</span><em id="encSL">--</em><em id="encSR">--</em>
+      </div>
+      <div class="hint" id="encHint"></div>
     </div>
     <div class="col">
       <div class="servoslot" data-servo="drive"></div>
@@ -235,14 +300,16 @@
         <div class="tgts" id="tgts"></div>
       </div>
       <div class="stack" data-pane="rescue:arm" hidden>
-        <div class="plate"><h2>Arm poses <small id="armReady"></small></h2><div id="poses"></div>
-          <div class="hint">Move each servo with its slider to the right angle and press <b>Save</b> on the pose.</div></div>
+        <div class="plate"><h2>Ready? <small id="armReady"></small></h2>
+          <div class="row wrap"><button class="sm" data-go="shop:servos">Servo positions</button><span class="hint">Collecting, carrying, claw open and closed: they are set in Workshop, Servos.</span></div></div>
         <div class="servoslot" data-servo="rescue"></div>
         <div class="plate"><h2>Pickup spot <small id="pickTxt">not taught</small></h2>
           <div class="row wrap"><button id="teachPick">Teach pickup spot</button><button class="sm" id="clearPick">Clear</button><button id="grabTest" title="Runs the grab sequence now, without the camera">Test grab</button></div>
           <div class="hint">Put one ball exactly where the claw closes, with the camera at its collecting tilt, and press <b>Teach pickup spot</b>. Then lock a ball in Collect mode.</div></div>
       </div>
       <div class="plate tune" data-pane="rescue:detect" hidden><h2>Sphere detection <small id="visTime"></small></h2>
+        <div class="row"><label>Who looks</label><select id="vFinder" class="grow"><option value="ai">AI: silver + black balls</option><option value="classic">Classic: any colour</option><option value="both">Both together</option></select></div>
+        <div class="hint" id="vFinderTxt"></div>
         <div class="row"><label>Circle finder</label><select id="vMethod" class="grow"><option value="alt">alt (fast)</option><option value="both">alt + classic (slow on patterned floors)</option></select></div>
         <div class="row wrap">
           <button class="sm tog" id="vBlobs" title="Find balls as bumps on the floor in the depth image">3D bumps</button>
@@ -267,7 +334,8 @@
 <!-- ================= WORKSHOP ================= -->
 <section class="screen" id="s-shop" hidden>
   <div class="g-shop">
-    <div class="plate wide facecard"><h2>The robot's face <small id="fcState">waiting for the robot…</small></h2>
+    <div class="subs wide" data-group="shop"><button data-sub="all" class="sel">Workshop</button><button data-sub="servos">Servos</button></div>
+    <div class="plate wide facecard" data-pane="shop:all"><h2>The robot's face <small id="fcState">waiting for the robot…</small></h2>
       <div class="fcgrid">
         <div class="fcscreen"><canvas id="fcCv" width="640" height="480" role="img" aria-label="The face on the robot's screen, live"></canvas></div>
         <div class="fcside">
@@ -282,30 +350,66 @@
       <div class="hint">It looks through the camera only while the robot has nothing to do, never during a run. No picture is kept, and it doesn't know who you are. On the robot: three quick taps close the face.</div>
       <div class="hint e" id="fcErr" hidden></div>
     </div>
-    <div class="plate"><h2>LED strip <small id="ledMa">0 mA</small></h2>
+    <div class="plate" data-pane="shop:all"><h2>LED strip <small id="ledMa">0 mA</small></h2>
       <div class="chips" id="modes"></div>
       <div class="row"><label>Colour</label><input type="color" id="ledColor" value="#ff5000"><div class="chips" id="swatches"></div></div>
       <div class="row"><label>Brightness</label><input type="range" id="ledBri" min="0" max="255" value="80" class="grow"><span class="num2" id="ledBriTxt">80</span></div>
       <div class="row"><label>Current</label><i class="hp grow"><i id="ledMeter"></i></i><span class="num2 dim">2.5 A max</span></div>
       <div class="row"><label>LED count</label><input type="number" id="ledN" min="1" max="320" value="60" class="num"><button class="sm" id="ledNSet">Set</button></div>
     </div>
-    <div class="plate"><h2>Status LEDs and buzzer</h2>
+    <div class="plate" data-pane="shop:all"><h2>Status LEDs and buzzer</h2>
       <div class="hint">Tap a LED: auto, on, off.</div>
       <div class="sled" id="sleds"></div>
       <div class="row"><label>Buzzer</label><input type="range" id="bzHz" min="200" max="5000" step="50" value="2000" class="grow"><span class="num2" id="bzTxt">2000 Hz</span><button class="sm" id="bzBtn">Beep</button></div>
     </div>
-    <div class="plate"><h2>Yahboom channels <small id="ybState">offline</small></h2>
-      <div id="rawRows"></div>
-      <div class="hint">Drag a slider to spin that socket (M1–M4); it springs back to 0 when you let go. Use this to find which socket is the left track, the right track and the piston, then set <code>MOTOR_LEFT_CH / RIGHT / PISTON_CH</code> and the INVERT flags in <code>config.h</code>.</div>
+    <div class="stack" data-pane="shop:all">
+      <div class="plate"><h2>Yahboom channels <small id="ybState">offline</small></h2>
+        <div id="rawRows"></div>
+        <div class="hint">Drag a slider to spin that socket (M1–M4); it springs back to 0 when you let go. Use this to find which socket is the left track, the right track and the piston, then set <code>MOTOR_LEFT_CH / RIGHT / PISTON_CH</code> and the INVERT flags in <code>config.h</code>.</div>
+      </div>
+      <div class="plate"><h2>I2C scan</h2><div class="row"><button id="scanBtn">Scan now</button></div><div class="scan" id="scanOut"></div></div>
     </div>
-    <div class="plate" id="anyServo"><h2>Any servo channel</h2>
-      <div class="row"><select id="xCh"></select><input type="range" id="xVal" min="0" max="180" value="90" class="grow"><span class="num2" id="xTxt">90°</span></div>
-      <h2>I2C scan</h2><div class="row"><button id="scanBtn">Scan now</button></div><div class="scan" id="scanOut"></div>
+    <div class="plate" data-pane="shop:all"><h2>Motor current limit <small id="gmState">no data</small></h2>
+      <div class="callout gdtrip" id="gmTrip" hidden><span class="hint" id="gmWhy"></span></div>
+      <div id="gmBody">
+        <div class="row"><label>All motors</label><input type="range" id="gmLim" min="0" max="15" step="0.5" value="0" class="grow" aria-label="Current limit of the motors"><span class="num2" id="gmLimTxt">--</span></div>
+        <div class="kv"><span class="k">Motor current now</span><span class="v" id="gmNow">--</span><span class="k">Highest that lasted 1 s</span><span class="v" id="gmTop">--</span><span class="k">Highest short peak</span><span class="v" id="gmPk">--</span></div>
+        <div class="row wrap"><button class="sm" id="gmZero">Measure again</button></div>
+        <div class="hint">One sensor measures both tracks and the piston together. Above the limit for 1 s: the motors lose their power and it beeps, the arm stays up. <b>ARM</b> switches them on again. All the way left = off.</div>
+        <div class="hint">Press Measure again, drive a normal run with ramps and turns, then set the limit about a third above "Highest that lasted 1 s".</div>
+      </div>
     </div>
-    <div class="plate wide"><h2>Console</h2>
+    <div class="plate wide" data-pane="shop:all"><h2>Console</h2>
       <div class="log" id="log"></div>
       <div class="row"><input type="text" id="cmdIn" class="grow" placeholder="Type a command, e.g. BEEP 1000 200" autocomplete="off" autocapitalize="characters"><button id="cmdSend" class="go">Send</button></div>
-      <div class="row"><button class="sm" id="infoBtn">Info</button><button class="sm" id="clearBtn">Clear</button></div>
+      <div class="row"><button class="sm" id="infoBtn">Info</button><button class="sm" id="clearBtn">Clear</button><a class="sm btn" href="/logs" target="_blank" title="Recorded runs and the servo current">Logs</a></div>
+    </div>
+    <div class="stack" data-pane="shop:servos" hidden>
+      <div class="servoslot" data-servo="shop"></div>
+      <div class="plate"><h2>Positions <small id="poseCount"></small></h2><div id="poses"></div>
+        <div class="hint">Move the servo with its slider to the right angle, then press <b>Save</b> on the position. <b>Go</b> moves it there.</div></div>
+    </div>
+    <div class="stack" data-pane="shop:servos" hidden>
+      <div class="plate"><h2>Min and max <small id="slState">no data</small></h2><div id="slRows"></div>
+        <div class="hint">Move a servo slowly to just before it touches, then press <b>Now</b> under Min or Max, or type the degrees. The robot keeps them, they count for every program.</div>
+        <div class="hint gdwarn" id="shWarn" hidden></div>
+      </div>
+      <div class="plate"><h2>Current limit <small id="gdState">no data</small></h2>
+        <div id="gdBody">
+          <div class="row"><label>All servos</label><input type="range" id="gdLim" min="0.5" max="6" step="0.1" value="2.5" class="grow" aria-label="Current limit of the servos"><span class="num2" id="gdLimTxt">--</span></div>
+          <div class="kv"><span class="k">Servo current now</span><span class="v" id="gdNow">--</span><span class="k">Highest that lasted 1 s</span><span class="v" id="gdTop">--</span><span class="k">Highest short peak</span><span class="v" id="gdPk">--</span></div>
+          <div class="row wrap"><button class="sm" id="gdZero">Measure again</button><a class="sm btn" href="/logs#servo" target="_blank">Current logs</a></div>
+          <div class="hint">One sensor measures all four servos together. Above the limit for 1 s: all servos go limp and it beeps. <b>A raised arm drops then.</b> Move the arm normally to every position, then set the limit about a third above "Highest that lasted 1 s".</div>
+        </div>
+      </div>
+      <div class="plate"><h2>Channels <small id="chState">no data</small></h2>
+        <div class="chg" id="chRows"></div>
+        <div class="row wrap"><button class="go" id="chSave" disabled>Save channels</button><button class="sm" id="chUndo" hidden>Undo</button></div>
+        <div class="hint">The socket on the servo board (PCA9685) where each servo is plugged in. Switch <b>ARM off</b>, move the plug, choose its number here, save. The robot keeps it. Positions, min and max go along with the servo.</div>
+      </div>
+      <div class="plate" id="anyServo"><h2>Any servo channel</h2>
+        <div class="row"><select id="xCh"></select><input type="range" id="xVal" min="0" max="180" value="90" class="grow"><span class="num2" id="xTxt">90°</span></div>
+      </div>
     </div>
   </div>
 </section>
@@ -313,6 +417,7 @@
 <!-- ================= ARCADE ================= -->
 <section class="screen" id="s-arcade" hidden>
   <div class="g-arcade">
+    <div class="col">
     <div class="plate slotcard"><h2>Slot machine <small id="slotOdds">win 30%</small></h2>
       <div class="cab" id="cab">
         <div class="bulbs" id="bulbs"></div>
@@ -323,14 +428,23 @@
         <div class="slotres" id="slotRes">Pull the lever!</div>
       </div>
       <div class="row"><button class="spin" id="spinBtn">SPIN</button><button id="partyStop" title="Stop the 360s and the party lights">Stop</button></div>
-      <div class="hint">Win = the robot spins 360s with a light party, a bugle call and the win song (press <b>ARM</b> first, otherwise only the lights). Three 7s = one 360 extra. STOP, the drive pad or button A stop it.</div>
+      <div class="hint">Win = the robot spins 360s with a light party and the win song or video (press <b>ARM</b> first, otherwise only the lights). Three 7s = one 360 extra. STOP, the drive pad or button A stop it.</div>
+    </div>
+      <div class="plate tune"><h2>Jackpot and page sounds</h2>
+        <div class="row"><label>Sounds on this device</label><button class="sm tog" id="slSound">on</button></div>
+        <div class="row"><label for="slSong" style="min-width:44px">Win</label><select id="slSong" class="grow"></select><button class="sm" id="slSongAdd" title="A video from this device, for a win">Add video</button></div>
+        <div class="hint" id="slSongTxt"></div>
+        <div class="row"><label for="slLose" style="min-width:44px">Lose</label><select id="slLose" class="grow"></select><button class="sm" id="slLoseAdd" title="A video from this device, for a loss">Add video</button></div>
+        <div class="hint" id="slLoseTxt"></div>
+        <input type="file" id="slVid" accept="video/*" hidden>
+      </div>
     </div>
     <div class="col">
       <div class="plate tune"><h2>Jackpot settings</h2>
         <div class="row"><label>Win chance</label><input type="range" id="slWin" min="0" max="100" step="5" class="grow"><span class="num2" id="slWinTxt"></span></div>
-        <div class="row"><label>360s on a win</label><input type="range" id="slSpins" min="1" max="5" step="1" class="grow"><span class="num2" id="slSpinsTxt"></span></div>
-        <div class="row"><label>Spin power</label><input type="range" id="slPow" min="30" max="100" step="5" class="grow"><span class="num2" id="slPowTxt"></span></div>
-        <div class="hint">The win song and the sound are in the <b>Music</b> tab.</div>
+        <div class="row"><label>360s on a win</label><input type="range" id="slSpins" min="0" max="5" step="1" class="grow"><span class="num2" id="slSpinsTxt"></span></div>
+        <div class="row"><label>Spin power</label><input type="range" id="slPow" min="30" max="90" step="5" class="grow"><span class="num2" id="slPowTxt"></span></div>
+        <div class="hint">The same values as on the robot's touch screen (Arcade > Jackpot): change them here or there. The songs and videos for win and lose too.</div>
       </div>
     </div>
   </div>
@@ -356,7 +470,7 @@
       </div>
       <div class="plate"><h2>Your songs <small id="mpCount"></small></h2><div class="mplist mine" id="mpMine"></div>
         <p class="hint" id="mpTip" hidden>Tap <b>Edit</b> to give a song its own name and put it in a group.</p>
-        <div class="row wrap"><button id="mpAdd">Add songs</button><input type="file" id="mpFile" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" multiple hidden><span class="hint grow" id="mpUp">From this device to the Pi: MP3, WAV, M4A, OGG or FLAC, up to 15 minutes each.</span></div>
+        <div class="row wrap"><button id="mpAdd">Add songs</button><button id="mpAddVid" title="Takes only the sound out of a video and adds it as a song">Add song from video</button><input type="file" id="mpFile" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" multiple hidden><input type="file" id="mpVidFile" accept="video/*,.mp4,.mov,.webm,.mkv" multiple hidden><span class="hint grow" id="mpUp" style="flex-basis:260px">From this device to the Pi: MP3, WAV, M4A, OGG or FLAC, or only the sound of a video, up to 15 minutes each.</span></div>
       </div>
       <div class="plate still" id="ssPlate"><h2>Song show <small id="ssState"></small></h2>
         <p class="hint" id="ssNone">Lyrics, song and video become an animation on the robot's screen, with the LEDs in the same colours. Add a song first, or start with a video: its sound becomes the song.</p>
@@ -392,6 +506,9 @@
         <div class="tune"><div class="row"><label>Sounds at run start / end</label><button class="sm tog" id="spEvents"></button></div>
         <div class="row"><label>Music off during a run</label><button class="sm tog" id="spQuiet"></button></div>
         <div class="row"><label>Say hello when it starts</label><button class="sm tog" id="spHello"></button></div></div>
+        <div class="tune"><div class="row"><label for="sySl">Face and LEDs</label><input type="range" id="sySl" min="-250" max="250" step="5" class="grow"></div>
+        <div class="row wrap"><button id="syTest" title="Speaker, buzzer and LEDs on the same beat">Sync test</button><button class="sm" id="syEarly" title="0.01 s earlier">Earlier</button><span class="num2" id="syTxt"></span><button class="sm" id="syLate" title="0.01 s later">Later</button></div>
+        <p class="hint" id="syHint"></p></div>
         <details class="wire" id="spWire"><summary>How to connect the amplifier</summary>
           <p>For an I2S amplifier such as the MAX98357A. Robot off while you connect it.</p>
           <table><tr><th>Amplifier</th><th>Pi pin</th></tr><tr><td>VIN</td><td>2 (5 V)</td></tr><tr><td>GND</td><td>6</td></tr><tr><td>BCLK</td><td>12 (GPIO18)</td></tr><tr><td>LRC</td><td>35 (GPIO19)</td></tr><tr><td>DIN</td><td>40 (GPIO21)</td></tr><tr><td>GAIN, SD</td><td>leave free</td></tr></table>
@@ -400,10 +517,6 @@
       <div class="plate"><h2>Party <small>lights + buzzer</small></h2><div class="chips moods" id="moods"></div>
         <div class="row"><label>Song</label><select id="songSel" class="grow" title="Music of the party on the robot's buzzer (auto = each mood its own song)"></select><button class="sm" id="songHear" title="Listen to it here, in the browser">&#9654; here</button></div>
         <div class="row"><button id="partyOff" title="Stop the party lights and the buzzer music">Stop the party</button></div></div>
-      <div class="plate tune"><h2>Jackpot and page sounds</h2>
-        <div class="row"><label>Sounds on this device</label><button class="sm tog" id="slSound">on</button></div>
-        <div class="row"><label>Win song</label><select id="slSong" class="grow"></select></div>
-      </div>
     </div>
   </div>
 </section>
@@ -428,7 +541,10 @@
       <button class="sm tog" id="simDip" title="Simulated switch 1">switch 1</button><span class="dim" id="simInfo"></span></div>
   </div>
   <div class="plate" id="servoPanel"><h2>Servos <small id="pcaState">PCA9685</small></h2><div id="servoRows"></div>
-    <div class="row"><button id="relaxAll">Relax all</button><span class="hint">Relax = no signal, the servo goes limp.</span></div></div>
+    <div class="row"><button id="relaxAll">Relax all</button><span class="hint">Relax = no signal, the servo goes limp.</span></div>
+    <div class="callout gdtrip" id="gdTrip" hidden><span class="hint" id="gdWhy"></span><button id="gdReset">Servos may move again</button></div>
+    <div class="row toshop"><button class="sm" data-go="shop:servos">Servo settings</button><span class="hint">Positions, min and max, current limit, channels.</span></div>
+  </div>
 </div>
 
 <div id="banner" class="bigban" aria-live="assertive"></div>

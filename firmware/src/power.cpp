@@ -25,6 +25,7 @@ static void inaRead(uint8_t addr, Rail &r) {
   if (!Bus::read16be(Wire, addr, INA_SHUNT, sh) || !Bus::read16be(Wire, addr, INA_BUS, bus)) return;
   r.mv = (int32_t(bus) * 5) / 4;                          // 1.25 mV / LSB
   r.ma = (int32_t(int16_t(sh)) * 25) / (10 * SHUNT_MOHM); // 2.5 uV / LSB / R
+  r.at = millis() | 1;
 }
 
 static void relayWrite(uint8_t idx) {

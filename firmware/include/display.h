@@ -15,13 +15,15 @@ struct Settings {
   uint8_t maxSpeed;      // drive pad max %
   uint8_t music;         // buzzer music on in party moods
   uint8_t calOk;         // touch calibrated
-  uint8_t pad[3];
+  uint8_t pad[3];        // 0: orientation the touch was calibrated in, 1: face after x 5 s (ui.cpp), 2: lowest touch pressure / 10, 0 = TOUCH_Z_MIN
   float cal[6];          // touch: x = c0*a + c1*b + c2, y = c3*a + c4*b + c5
 };
 
 bool begin();                           // display on, touch ready, settings loaded
 Settings &settings();
 void saveSettings();                    // write to the EEPROM (call after a change)
+bool eeRead(uint16_t addr, uint8_t *buf, size_t n);          // the EEPROM itself (guard.cpp keeps its settings there too)
+bool eeWrite(uint16_t addr, const uint8_t *buf, size_t n);
 
 void setBacklight(uint8_t v);
 void setFlip(bool flip);
@@ -33,7 +35,9 @@ void fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color);
 
 // touch
 bool touchRaw(int16_t &a, int16_t &b);  // averaged raw reading, false = not touched
-// diagnosis: pen pin LOW now, pressure (> TOUCH_Z_MIN = pressed), raw position, pen pin ever LOW
+int touchMin();                          // pressure that counts as a touch
+int pressure();                          // the last reading, also one that was too light
+// diagnosis: pen pin LOW now, pressure (>= touchMin() = pressed), raw position, pen pin ever LOW
 void touchProbe(bool &pen, int &z, int16_t &a, int16_t &b, bool &irqSeen);
 bool touched(int16_t &x, int16_t &y);   // calibrated screen position
 // 3-point calibration: screen points s[i] (x,y) touched at raw points r[i] (a,b)

@@ -18,7 +18,7 @@ extern const uint8_t ART_ROBOT[];
 #define TOP_MID 40
 extern const uint16_t ART_TOP[8624];
 extern const uint8_t ART_TOP_A[8624];
-extern const lv_image_dsc_t ico_robot, ico_line, ico_rescue, ico_arcade, ico_shop, ico_monitor;
+extern const lv_image_dsc_t ico_robot, ico_line, ico_cal, ico_arcade, ico_shop, ico_monitor;
 LV_FONT_DECLARE(cp10) LV_FONT_DECLARE(cp12) LV_FONT_DECLARE(cp14) LV_FONT_DECLARE(cp18) LV_FONT_DECLARE(cp26) LV_FONT_DECLARE(cp44)
 #ifdef __cplusplus
 }

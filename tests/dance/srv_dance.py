@@ -7,7 +7,7 @@ async def request(s, c, retries=2):
     return await rq(s, c, retries)
 async def _run(s):
     async def w():
-        while True: g.write(f"{time.time():.3f} {s.out[0]:.1f} {s.out[1]:.1f} {s.sv[0]} {s.relays[0]} {s.sv[7]} {s.sv[4]} {s.imu_yaw():.1f}\n"); g.flush(); await asyncio.sleep(.01)
+        while True: g.write(f"{time.time():.3f} {s.out[0]:.1f} {s.out[1]:.1f} {s.sv[s.ch[0]]} {s.relays[0]} {s.sv[7]} {s.sv[4]} {s.imu_yaw():.1f}\n"); g.flush(); await asyncio.sleep(.01)
     asyncio.ensure_future(w()); await run(s)
 L.request, L._run = request, _run; tl = L._tel
 def tel(s):

@@ -6,16 +6,27 @@ struct Next { bool on; int no; uint32_t at; float s; };
 static Next next_[3];                                 // in this order
 static int dance_ = 0, bpm_ = 120, seed_ = 0, no_ = 0;
 static uint32_t col_[2] = {0x3FE6D4, 0xFF6FA8}, at_ = 0, styleMs = 0, startMs = 0;
-static bool on_ = false, leds_ = false;
+static bool on_ = false, leds_ = false, test_ = false;
 static float strong = 0, eGoal = .5f, e_ = .5f, eLow = .5f, band_[8], bandGoal[8], lev = 0, vol_ = .7f, loud_ = 0, top_ = .4f;
 static int dropNo = -100;
 static uint32_t lastUp = 0;
+struct Hit { int no; uint32_t at; float p; };          // the big bass hits, anywhere between the beats
+static const int HITS = 4;
+static Hit hits_[HITS], coming = {-1, 0, 0};           // the last ones, the newest first; the next one
+static int bassNo = -100;
+
+static void noHits() {
+  for (Hit &h : hits_) h = {-1, 0, 0};
+  coming.no = -1;
+  bassNo = -100;
+}
 
 static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
 static void over() {
-  on_ = leds_ = false;
+  on_ = leds_ = test_ = false;
   for (Next &q : next_) q.on = false;
+  noHits();
 }
 
 static void style(char *s) {
@@ -33,12 +44,14 @@ static void style(char *s) {
     e_ = eLow = clamp01(en / 100.0f);
     dropNo = -100;
     top_ = .4f;
+    noHits();
   }
   dance_ = d % DANCES;
   col_[0] = a; col_[1] = b;
   bpm_ = bp;
   eGoal = clamp01(en / 100.0f);
-  leds_ = l == 1;
+  leds_ = l == 1 || l == 2;
+  test_ = l == 2;
   seed_ = sd;
   on_ = true;
   styleMs = millis();
@@ -71,6 +84,28 @@ static void beats(char *s) {
   while (k < 3) next_[k++].on = false;
 }
 
+static void fire() {                                  // the announced hit is there
+  if (millis() - coming.at < 200 || (int32_t)(coming.at - millis()) > 0) {            // not one that got stuck
+    for (int i = HITS - 1; i > 0; i--) hits_[i] = hits_[i - 1];
+    hits_[0] = coming;
+    if (coming.p > .995f) bassNo = (int)lroundf(phase());
+  }
+  coming.no = -1;
+}
+
+// <number> <ms> <power>, again and again until it is there: a lost line does no harm
+static void bass(char *s) {
+  char *e, *q;
+  long no = strtol(s, &e, 10), ms = strtol(e, &q, 10);
+  if (e == s || q == e) return;
+  long p = strtol(q, &e, 10);
+  if (e == q || no < 0 || no > 99999 || ms < 0 || ms > 1000 || p < 1 || p > 100) return;      // a damaged line
+  uint32_t at = millis() + ms;
+  if (hits_[0].no == no && (int32_t)(at - hits_[0].at) < 1500) return;      // this one was just now
+  if (coming.no >= 0 && coming.no != no && (int32_t)(coming.at - millis()) < 100) fire();      // the next one is told a little early
+  coming = {(int)no, at, p / 100.0f};
+}
+
 void onLine(char k, char *s) {
   if (k == 'M') style(s);
   else if (k == 'K') beats(s);
@@ -85,13 +120,14 @@ void onLine(char k, char *s) {
       sum += bandGoal[i];
     }
     lev += (sum / 8 - lev) * .6f;
+    if (s[8] == ' ') bass(s + 9);
   }
 }
 
 void update() {
   uint32_t now = millis();
   if (on_ && now - styleMs > 1200) over();
-  if (now - lastUp < 10) return;
+  if (now - lastUp < 10 && !(next_[0].on && (int32_t)(now - next_[0].at) >= 0)) return;      // (a beat doesn't wait)
   float dt = min((now - lastUp) / 1000.0f, .1f);
   lastUp = now;
   for (int i = 0; i < 8; i++) {
@@ -103,6 +139,7 @@ void update() {
   float l = clamp01(lev / (top_ * .92f));
   loud_ += (l - loud_) * min(1.0f, dt * (l > loud_ ? 30 : 5));
   e_ += (eGoal - e_) * min(1.0f, dt * 2.5f);
+  if (coming.no >= 0 && (int32_t)(now - coming.at) >= 0) fire();
   while (next_[0].on && (int32_t)(now - next_[0].at) >= 0) {
     no_ = next_[0].no;
     at_ = next_[0].at;
@@ -115,8 +152,16 @@ void update() {
   }
 }
 
+float hit(uint8_t i) { return on_ && i < HITS && hits_[i].no >= 0 ? min((int32_t)(millis() - hits_[i].at) / 1000.0f, 99.0f) : 99; }
+float hitPower(uint8_t i) { return i < HITS ? hits_[i].p : 0; }
+float hitIn() { return on_ && coming.no >= 0 ? max((int32_t)(coming.at - millis()) / 1000.0f, 0.0f) : 99; }
+float hitNext() { return on_ && coming.no >= 0 ? coming.p : 0; }
+float sinceBeat() { return (int32_t)(millis() - at_) / 1000.0f; }
+bool bassDrop() { return on_ && no_ - bassNo >= 0 && no_ - bassNo < 4; }
+
 bool live() { return on_; }
 bool lights() { return on_ && leds_; }
+bool test() { return on_ && test_; }
 Dance dance() { return (Dance)dance_; }
 uint32_t colour(uint8_t i) { return col_[i & 1]; }
 int seed() { return seed_; }

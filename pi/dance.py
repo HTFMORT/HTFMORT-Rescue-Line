@@ -201,6 +201,8 @@ class Dance:
         g = self._geo()
         if isinstance(g, str):
             return g
+        if (tel.get("sg") or {}).get("st"):
+            return "the servo protection has relaxed the servos: see Workshop > Servos"
         s = tel.get("srv") or {}
         if s.get("ok") and tel.get("rl")[1] and s.get("mv", 6000) < SRV_MV:
             return f"the servo supply is too low ({s['mv'] / 1000:.1f} V)"
@@ -211,7 +213,7 @@ class Dance:
         P, out = self.p.cfg.get("poses", {}), {}
         for n in ("shoulder_carry", "shoulder_pick", "claw_open", "claw_closed"):
             if not P.get(n, {}).get("taught"):
-                return "teach the arm poses first (Rescue > Arm poses)"
+                return "teach the arm poses first (Workshop > Servos)"
         get = lambda n, s: float(P[n]["servos"][s])
         lim = {s["id"]: s for s in self.p.cfg["servos"]}
         try:
@@ -219,7 +221,13 @@ class Dance:
             base = get("shoulder_carry", "shoulder")
             if abs(base - get("shoulder_pick", "shoulder")) < 20:
                 return "carry and pick are almost the same pose: teach them again"
-            lo, hi = lim["shoulder"]["min"] + 10, lim["shoulder"]["max"] - 10
+            lo, hi = lim["shoulder"]["min"], lim["shoulder"]["max"]
+            sh = ((self.p.last_tel or {}).get("sg") or {}).get("sh")
+            if sh and sh[2]:                                                # measured limits, kept in the STM32
+                lo, hi = max(lo, sh[0]), min(hi, sh[1])
+                if not lo <= base <= hi:
+                    return "the Carry pose is outside the limits of the shoulder: teach it again"
+            lo, hi = lo + 10, hi - 10
             room = (hi - base) if up > 0 else (base - lo)
             out["shoulder"] = (int(lim["shoulder"]["ch"]), base, up * max(0.0, min(room, LIFT[self.level - 1] if self.on() else LIFT[0])))
             for c in ("claw_l", "claw_r"):
@@ -228,7 +236,7 @@ class Dance:
                     return "claws open and closed are almost the same pose: teach them again"
                 out[c] = (int(lim[c]["ch"]), a, b)
         except (KeyError, TypeError, ValueError):
-            return "teach the arm poses first (Rescue > Arm poses)"
+            return "teach the arm poses first (Workshop > Servos)"
         return out
 
     # ------------------------------------------------------------------ buttons
@@ -250,7 +258,7 @@ class Dance:
             sv, g = self.p.last_tel.get("sv") or [], self._geo()
             now = {k: sv[g[k][0]] if g[k][0] < len(sv) else -1 for k in g}
             if min(now.values()) < 0:                                       # without a pulse nobody knows where the arm is: the first command would be a jump
-                return False, "first bring the arm to Carry and the claws to Open (Rescue > Arm poses)"
+                return False, "first bring the arm to Carry and the claws to Open (Workshop > Servos)"
             shut = [abs(now[c] - g[c][1]) < .3 * abs(g[c][2] - g[c][1]) for c in ("claw_l", "claw_r")]
             if self.p.collector.state == "done" and any(shut):
                 return False, "the claws may still hold a ball: open them first"
@@ -319,7 +327,8 @@ class Dance:
         return max(1, min(w, 1 if 6 < vb < VB_GENTLE else 5) - (self.srv_down if self.arm else 0))
 
     def _heard(self):
-        return self.p.audio.heard() if self.p.audio else None
+        h = self.p.audio.heard() if self.p.audio else None
+        return None if h and h[1] == "test" else h           # the sync test is no song: nothing moves to it
 
     def _drive(self, l, r, again=False):
         l, r = int(l), int(r)
@@ -446,7 +455,8 @@ class Dance:
         if n % 10 == 0 and s.get("ok"):                                     # 5 times a second: what do the servos draw
             ma = s.get("ma", 0)
             self.amps += (ma - self.amps) * .03
-            self.peaks = self.peaks + 1 if ma > SRV_PEAK else 0
+            peak = min(SRV_PEAK, (tel.get("sg") or {}).get("lim", SRV_PEAK))      # end the dance gently before the servo protection drops the arm
+            self.peaks = self.peaks + 1 if ma > peak else 0
             if self.peaks >= 3:
                 self.arm, tr = False, self.tracks
                 self._calm()

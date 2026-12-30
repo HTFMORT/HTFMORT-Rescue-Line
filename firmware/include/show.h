@@ -22,6 +22,9 @@ bool dance();
 
 // jackpot: party mix + fanfare + 360s (only when the motors are powered)
 void jackpot(uint8_t spins, uint8_t powerPct);
+void setWinOnSpeaker(bool on);        // true: the Pi plays the win song on the speaker, the buzzer stays quiet. false: Tetris on the buzzer
+void winTetris();                     // the song on the speaker didn't start: Tetris after all
+void songCame();                      // it does play, only late: the buzzer stops
 bool spinning();
 uint8_t spinsDone();
 uint8_t spinsTotal();
@@ -39,8 +42,6 @@ int song();                           // picked song, -1 = each mood its own
 void setSong(int i);                  // -1 = auto
 void nextSong();                      // auto -> 0 -> 1 -> ... -> auto
 const char *nowPlaying();             // "" when silent
-void setJackpotSong(int i);
-int jackpotSong();
 
 // short sounds for the UI
 void click();

@@ -40,7 +40,8 @@ function Find-Pi {
 if (-not $Ip) { "Looking for the Raspberry Pi ..."; $Ip = Find-Pi }
 if (-not $Ip) { "Raspberry Pi not found (cable plugged in? robot on? sharing on?)"; exit 1 }
 "Raspberry Pi: $Ip"
-$o = "-o StrictHostKeyChecking=accept-new -o ConnectTimeout=10"
+$o = "-o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3"
+$dir = "htfmort/pi"      # on the Pi, in the home folder
 $key = Join-Path $env:USERPROFILE ".ssh\id_ed25519"
 New-Item -ItemType Directory -Force (Split-Path $key) | Out-Null
 if (-not (Test-Path $key)) { cmd /c "ssh-keygen -t ed25519 -N `"`" -f `"$key`" -q" }
@@ -52,17 +53,55 @@ if ($LASTEXITCODE -ne 0) {
   if ($LASTEXITCODE -ne 0) { "Could not log in."; exit 1 }
 }
 ""
-"Copying the files ..."
-cmd /c "ssh $o $User@$Ip mkdir -p htfmort/pi"
+# Only what is different goes over the WiFi, packed in one file. The Pi unpacks it when it has arrived whole,
+# so a broken connection never leaves a mix of old and new files. The robot's config.json, music and logs are never touched.
+function Try-Again([string]$what, [string]$line) {
+  foreach ($n in 1..4) {
+    cmd /c $line
+    $script:ok = $LASTEXITCODE -eq 0
+    if ($script:ok) { return }
+    if ($n -lt 4) { "  $what broke off, trying again ($($n + 1) of 4) ..."; Start-Sleep 3 }
+  }
+}
+"Comparing the files ..."
 Set-Location (Join-Path $root "pi")
-cmd /c "scp $o line.py linevision.py record.py simfield.py server.py vision.py camera.py collect.py audio.py beats.py shows.py dance.py see.py install_camera.sh config.example.json $User@${Ip}:~/htfmort/pi/"
-if ($LASTEXITCODE -ne 0) { "Copy failed."; exit 1 }
-cmd /c "scp $o -r static models $User@${Ip}:~/htfmort/pi/"
-if ($LASTEXITCODE -ne 0) { "Copy failed."; exit 1 }
-cmd /c "scp $o ..\tools\pi_setup.sh ..\tools\pi_status.sh $User@${Ip}:~/"
+$here = @("line.py collect.py linevision.py record.py simfield.py server.py vision.py camera.py audio.py beats.py shows.py dance.py see.py install_camera.sh config.example.json".Split(" "))
+$here += @(Get-ChildItem static, models -Recurse -File | ForEach-Object { (Resolve-Path -Relative $_.FullName).Substring(2).Replace("\", "/") })
+$there = @{}; $wifi = 0; $got = $false
+foreach ($n in 1..4) {
+  $list = @(cmd /c "ssh $o $User@$Ip `"mkdir -p ~/$dir && cd ~/$dir && (find . -maxdepth 1 -type f \( -name '*.py' -o -name 'install_camera.sh' -o -name 'config.example.json' \) -exec md5sum {} + ; find static models -type f -exec md5sum {} + 2>/dev/null; grep wlan0 /proc/net/wireless; echo LIST_END)`"")
+  if ($list -contains "LIST_END") { $got = $true; break }
+  if ($n -lt 4) { "  the connection broke off, trying again ($($n + 1) of 4) ..."; Start-Sleep 3 }
+}
+if (-not $got) { "The Pi does not answer. Nothing was changed. Put the robot closer to the router and start again."; exit 1 }
+foreach ($l in $list) {
+  if ($l -match "^([0-9a-f]{32}) [ *](?:\./)?(.+)$") { $there[$matches[2]] = $matches[1] }
+  elseif ($l -match "wlan0:\s+\S+\s+\S+\s+(-\d+)") { $wifi = [int]$matches[1] }
+}
+if ($wifi -lt -75 -and $Ip -notlike "192.168.137.*") { "  The robot's WiFi is weak ($wifi dBm, good is -65 or better): put it closer to the router." }
+$new = @($here | Where-Object { $there[$_] -ne (Get-FileHash -Algorithm MD5 -LiteralPath $_).Hash.ToLower() })
+if (-not $new.Count) { "Nothing new to copy, the Pi has all $($here.Count) files already." }
+else {
+  $pack = Join-Path $env:TEMP "htf_update.tgz"; $names = Join-Path $env:TEMP "htf_update.txt"
+  [IO.File]::WriteAllText($names, ($new -join "`n") + "`n")
+  cmd /c "%SystemRoot%\System32\tar.exe -czf `"$pack`" -T `"$names`""
+  if ($LASTEXITCODE -ne 0) { "Could not pack the files."; exit 1 }
+  $sum = (Get-FileHash -Algorithm MD5 -LiteralPath $pack).Hash.ToLower()
+  "Copying $($new.Count) of $($here.Count) files, $([math]::Ceiling((Get-Item $pack).Length / 1kb)) kB: $(($new | Select-Object -First 12) -join ', ')$(if ($new.Count -gt 12) { ' ...' })"
+  Try-Again "The copy" "scp $o `"$pack`" $User@${Ip}:.htf_update.tgz"
+  if (-not $ok) { "Copy failed, the Pi still has its old files. Put the robot closer to the router and start again."; exit 1 }
+  Try-Again "The unpacking" "ssh $o $User@$Ip `"cd ~ && echo '$sum  .htf_update.tgz' | md5sum -c --quiet && tar -xzmf .htf_update.tgz -C ~/$dir`""
+  if (-not $ok) { "Unpacking failed, start update_pi again."; exit 1 }
+}
+Try-Again "The copy" "scp $o ..\tools\pi_setup.sh ..\tools\pi_status.sh $User@${Ip}:"
+if (-not $ok) { "Copy failed."; exit 1 }
 ""
 "Setting up the Pi (if it asks for a password, it's the Pi's password) ..."
-cmd /c "ssh -t $o $User@$Ip `"tr -d '\r' < ~/pi_setup.sh > ~/.pi_setup_lf.sh && bash ~/.pi_setup_lf.sh`""
+foreach ($n in 1..4) {
+  cmd /c "ssh -t $o $User@$Ip `"tr -d '\r' < ~/pi_setup.sh > ~/.pi_setup_lf.sh && bash ~/.pi_setup_lf.sh`""
+  if ($LASTEXITCODE -ne 255) { break }              # 255 = the connection broke, the setup itself can run again
+  if ($n -lt 4) { "  the connection broke off, trying again ($($n + 1) of 4) ..."; Start-Sleep 3 } else { "The Pi does not answer any more. Start update_pi again."; exit 1 }
+}
 ""
 if ($Speaker) {
   "Installing the speaker driver ..."

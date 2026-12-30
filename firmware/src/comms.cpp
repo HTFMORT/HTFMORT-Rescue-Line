@@ -6,10 +6,13 @@
 #include "ui_config.h"
 #include "bus.h"
 #include "config.h"
+#include "guard.h"
 #include "imu.h"
 #include "leds.h"
 #include "motors.h"
+#include "poses.h"
 #include "power.h"
+#include "servomap.h"
 #include "servos.h"
 #include "show.h"
 #include "stage.h"
@@ -86,7 +89,7 @@ int chipTemp10() {
 }
 
 static void sendTelemetry(Port &p) {
-  static char j[1200];
+  static char j[1750];
   int k = 0;
   auto add = [&](const char *fmt, auto... args) {
     if (k < (int)sizeof(j)) k += snprintf(j + k, sizeof(j) - k, fmt, args...);
@@ -106,14 +109,21 @@ static void sendTelemetry(Port &p) {
       (int)lroundf(Imu::roll() * 10), (int)lroundf(Imu::gz() * 10));
   add(",\"pca\":%d,\"sv\":[", Servos::present());
   for (uint8_t i = 0; i < NUM_SERVO_CH; i++) add(i ? ",%d" : "%d", Servos::angle(i));
-  add("]");
+  add("],\"sc\":[%d,%d,%d,%d,%d]", ServoMap::ch(0), ServoMap::ch(1), ServoMap::ch(2), ServoMap::ch(3), ServoMap::state());
+  static char g[300];
+  Guard::json(g, sizeof g, &p == &ports[0]);
+  add(",\"sg\":%s", g);
+  Guard::limitsJson(g, sizeof g);
+  add(",\"sl\":%s", g);
+  Guard::motorJson(g, sizeof g);
+  add(",\"mg\":%s", g);
   add(",\"led\":{\"m\":\"%s\",\"n\":%u,\"b\":%u,\"c\":\"%06lx\",\"ma\":%u", Leds::modeName(),
       Leds::count(), Leds::brightness(), (unsigned long)Leds::color(), Leds::estimatedMa());
   if (Leds::beat()) add(",\"mus\":\"%06lx\"", (unsigned long)Leds::shown());      // m and c stay the chosen mode: a run saves and restores them
   add("}");
   add(",\"sled\":%u,\"dip\":[", Leds::sledBits());
   for (uint8_t i = 0; i < NUM_DIP; i++) add(i ? ",%d" : "%d", digitalRead(DIP_PINS[i]) == LOW);
-  add("],\"btn\":%d,\"err\":{\"i2c1\":%lu,\"i2c2\":%lu,\"fix1\":%lu,\"fix2\":%lu,\"crc\":%lu,\"bad\":%lu},\"pi\":%d,\"tc\":%d,\"scr\":8",
+  add("],\"btn\":%d,\"err\":{\"i2c1\":%lu,\"i2c2\":%lu,\"fix1\":%lu,\"fix2\":%lu,\"crc\":%lu,\"bad\":%lu},\"pi\":%d,\"tc\":%d,\"scr\":10",
       digitalRead(BUTTON_A_PIN) == LOW, (unsigned long)Bus::err1, (unsigned long)Bus::err2,
       (unsigned long)Bus::recov1, (unsigned long)Bus::recov2, (unsigned long)crcErr, (unsigned long)badErr, piAlive(), chipTemp10());
   char f[64];
@@ -121,7 +131,9 @@ static void sendTelemetry(Port &p) {
   add(",\"pty\":%d,\"fc\":[%s]", Show::partyOn() || Show::spinning(), f);
   Face::gymState(f, sizeof f);
   add(",\"gy\":[%s]", f);
-  add(",\"mr\":%d", Ui::musicRev());
+  add(",\"mr\":%d,\"po\":%d", Ui::musicRev(), Poses::hash());
+  const Display::Settings &S = Display::settings();
+  add(",\"sk\":[%d,%d,%d]", S.winChance, S.spins, S.spinPower);              // the slot machine: one set of values for page and screen
   if (Face::danceState(f, sizeof f)) add(",\"dn\":[%s]", f);
   if (Stage::on()) add(",\"st\":[%d,%d]", Stage::scene(), Stage::number());      // the song show
   add("}\n");
@@ -150,13 +162,19 @@ static const char HELP[] =
     "ARM <0|1> | RELAY <1|2> <0|1> | STOP | ESTOP\n"
     "DRIVE <l%> <r%> | PISTON <%> | MOTOR <1-4> <%>   (repeat every <400 ms)\n"
     "SERVO <ch> <deg> | SERVOUS <ch> <us> | RELAX <ch|ALL>\n"
+    "GUARD [LIMIT <mA> | RESET | ZERO | MOTOR <mA, 0 = off> | MZERO]   (current limits of servos and motors)\n"
+    "SVLIM <0 shoulder|1 claw L|2 claw R|3 camera> [<min> <max> | CLEAR] | SHLIM ... = SVLIM 0 ...\n"
+    "SVCH [<shoulder> <claw L> <claw R> <camera>]   (channels of the servos, only with the servo power off)\n"
+    "POSES [<arm up> <arm down> <claw L open> <closed> <claw R open> <closed> <camera>]   (positions of the web page, sent by the Pi)\n"
     "LED <r> <g> <b> | LEDMODE <off|solid|breathe|rainbow|chase|police|scanner|\n"
     "  confetti|strobe|fire|ocean|heart|disco|sparkle>\n"
     "PARTY <chill|disco|rave|fire|ocean|love|rainbow|police|mix|off> | JACKPOT [spins] [power%]\n"
+    "SLOT [<win %> <360s> <spin power %>]   (slot machine of the page and the screen)\n"
     "TURN <deg> [max%] [min%]   (on the spot with the IMU, + = right; EVT turn when done)\n"
     "TOUCHCAL   (calibrate the touch screen: tap the 3 crosses)\n"
     "TOUCH      (touch diagnosis: raw readings now)\n"
-    "SONG [n|next|auto] | SONGS   (party music; JACKPOT [spins] [power%] [song])\n"
+    "TOUCHMIN [<100-2000>]   (lowest pressure that counts as a touch, also in Tools > Screen)\n"
+    "SONG [n|next|auto] | SONGS   (party music)\n"
     "LEDBRI <0-255> | LEDN <count> | SLED <0-5> <0|1|A> | BEEP <hz> <ms> | IMUZERO\n"
     "YBTYPE <0-5> (4 = plain DC, no encoder) | YBDZ <deadzone> | TRKMIN [0-90]\n";
 
@@ -195,6 +213,7 @@ static void handle(Port &p, char *line) {
     return;
   }
   if (!strncmp(line, "MU ", 3)) { if (&p == &ports[0]) lastPiRx = millis(); Ui::onMusic(line + 3); return; }
+  if (!strncmp(line, "CL ", 3)) { if (&p == &ports[0]) lastPiRx = millis(); Ui::onCal(line + 3); return; }
   if (!strncmp(line, "LN ", 3)) { if (&p == &ports[0]) lastPiRx = millis(); Ui::onLine(line + 3); return; }
 
   // optional checksum
@@ -280,10 +299,69 @@ static void handle(Port &p, char *line) {
   }
   else if (!strcmp(c0, "SERVO") && nt >= 3 && parseInt(tok[1], a)) {
     float deg = atof(tok[2]);
-    reply(p, seq, Servos::setAngle(a, deg), Servos::present() ? nullptr : "NO_PCA9685");
+    reply(p, seq, Servos::setAngle(a, deg), !Servos::present() ? "NO_PCA9685" : Servos::blocked() ? "RELAXED_BY_THE_PROTECTION" : nullptr);
   }
   else if (!strcmp(c0, "SERVOUS") && nt >= 3 && parseInt(tok[1], a) && parseInt(tok[2], b)) {
-    reply(p, seq, Servos::setMicros(a, b));
+    reply(p, seq, Servos::setMicros(a, b), Servos::blocked() ? "RELAXED_BY_THE_PROTECTION" : nullptr);
+  }
+  else if (!strcmp(c0, "GUARD")) {          // servo protection (guard.h)
+    bool ok = true;
+    if (nt >= 2 && !strcasecmp(tok[1], "RESET")) Guard::reset();
+    else if (nt >= 2 && !strcasecmp(tok[1], "ZERO")) Guard::zeroPeaks();
+    else if (nt >= 3 && !strcasecmp(tok[1], "LIMIT") && parseInt(tok[2], a) && a >= GUARD_LIMIT_MIN && a <= GUARD_LIMIT_MAX) ok = Guard::setLimit(a);
+    else if (nt >= 2 && !strcasecmp(tok[1], "MZERO")) Guard::zeroMotorPeaks();
+    else if (nt >= 3 && !strcasecmp(tok[1], "MOTOR") && parseInt(tok[2], a) && (!a || (a >= GUARD_MOT_MIN && a <= GUARD_MOT_MAX))) ok = Guard::setMotorLimit(a);
+    else if (nt >= 2) { reply(p, seq, false, "GUARD LIMIT 500..10000 | RESET | ZERO | MOTOR 0, 1000..15000 | MZERO"); return; }
+    if (!ok) { reply(p, seq, false, "IN_USE_BUT_NOT_SAVED (EEPROM)"); return; }
+    if (nt >= 2 && toupper(tok[1][0]) == 'M') Guard::motorJson(out, sizeof out);
+    else Guard::json(out, sizeof out, false);
+    reply(p, seq, true, out);
+  }
+  else if (!strcmp(c0, "SVLIM") || !strcmp(c0, "SHLIM")) {          // min / max angle of a servo (SHLIM = of the shoulder); moves nothing
+    const uint8_t at = c0[1] == 'V' ? 2 : 1;                          // here the angles start
+    bool ok = at == 1 || (nt >= 2 && parseInt(tok[1], c) && c >= 0 && c < ServoMap::COUNT);
+    if (ok && nt > at && !strcasecmp(tok[at], "CLEAR")) ok = Guard::clearServo(c);
+    else if (ok && nt > at + 1 && parseInt(tok[at], a) && parseInt(tok[at + 1], b) && a >= 0 && b <= 180 && b - a >= 5) ok = Guard::setServo(c, a, b);
+    else if (!ok || nt > at) { reply(p, seq, false, at == 1 ? "SHLIM <min> <max> (0..180, at least 5 apart) | CLEAR" : "SVLIM <0..3> <min> <max> (0..180, at least 5 apart) | CLEAR"); return; }
+    if (!ok) { reply(p, seq, false, "IN_USE_BUT_NOT_SAVED (EEPROM)"); return; }
+    snprintf(out, sizeof out, "%d %d%s", Guard::servoMin(c), Guard::servoMax(c), Guard::servoSet(c) ? "" : " not measured");
+    reply(p, seq, true, out);
+  }
+  else if (!strcmp(c0, "SVCH")) {           // channels of the servos (servomap.h); moves nothing
+    if (nt >= 2) {
+      uint8_t ch[ServoMap::COUNT];
+      bool ok = nt == 1 + ServoMap::COUNT;
+      for (uint8_t i = 0; i < ServoMap::COUNT && ok; i++) { ok = parseInt(tok[1 + i], a) && a >= 0 && a < NUM_SERVO_CH; ch[i] = a; }
+      const char *why = ok ? ServoMap::set(ch) : "SVCH <shoulder> <claw L> <claw R> <camera> (0..15)";
+      if (why) { reply(p, seq, false, why); return; }
+    }
+    static const char *const HOW[3] = {"not known (EEPROM)", "start values", "saved"};
+    snprintf(out, sizeof out, "%d %d %d %d %s", ServoMap::ch(0), ServoMap::ch(1), ServoMap::ch(2), ServoMap::ch(3), HOW[ServoMap::state()]);
+    reply(p, seq, true, out);
+  }
+  else if (!strcmp(c0, "POSES")) {          // positions of the web page (poses.h); moves nothing
+    if (nt >= 2) {
+      int16_t v[Poses::COUNT];
+      for (uint8_t i = 0; i < Poses::COUNT; i++) v[i] = 1 + i < nt && parseInt(tok[1 + i], a) && a >= -1 && a <= 180 ? a : -2;      // -2 = refused
+      const char *why = Poses::set(v);
+      if (why) { reply(p, seq, false, why); return; }
+    }
+    size_t k = 0;
+    for (uint8_t i = 0; i < Poses::COUNT; i++) k += snprintf(out + k, sizeof(out) - k, "%s%d%s", i ? " " : "", Poses::deg(i), Poses::saved(i) ? "" : "?");      // ? = start value
+    reply(p, seq, true, out);
+  }
+  else if (!strcmp(c0, "SLOT")) {           // settings of the slot machine
+    if (nt >= 4 && parseInt(tok[1], a) && parseInt(tok[2], b) && parseInt(tok[3], c)) Ui::setSlot(a, b, c);
+    else if (nt >= 2) { reply(p, seq, false, "SLOT <win 0-100> <360s 0-5> <spin power 30-90>"); return; }
+    const Display::Settings &S = Display::settings();
+    snprintf(out, sizeof out, "%d %d %d", S.winChance, S.spins, S.spinPower);
+    reply(p, seq, true, out);
+  }
+  else if (!strcmp(c0, "TOUCHMIN")) {       // lowest pressure of a touch: the way back if the screen should ever not react any more
+    if (nt >= 2 && parseInt(tok[1], a) && a >= 100 && a <= 2000) Ui::setTouchMin(a);
+    else if (nt >= 2) { reply(p, seq, false, "TOUCHMIN 100..2000"); return; }
+    snprintf(out, sizeof out, "%d", Display::touchMin());
+    reply(p, seq, true, out);
   }
   else if (!strcmp(c0, "RELAX") && nt >= 2) {
     if (!strcasecmp(tok[1], "ALL")) Servos::relaxAll();
@@ -327,10 +405,9 @@ static void handle(Port &p, char *line) {
     reply(p, seq, ok);
   }
   else if (!strcmp(c0, "JACKPOT")) {
-    long sp = 2, pw = 55, sg = -1;
+    long sp = 2, pw = 55;                   // (the music is chosen on the page or the screen; older pages still send a tune, it is ignored)
     if (nt >= 2) parseInt(tok[1], sp);
     if (nt >= 3) parseInt(tok[2], pw);
-    if (nt >= 4 && parseInt(tok[3], sg)) Show::setJackpotSong(sg);
     Show::jackpot(sp, pw);
     reply(p, seq, true, Power::motorPowered() ? "SPINNING" : "LIGHTS_ONLY_NOT_ARMED");
   }
@@ -358,7 +435,7 @@ static void handle(Port &p, char *line) {
     Display::touchProbe(pen, z, a, b, seen);
     char t[96];
     snprintf(t, sizeof t, "pen=%s pen_ever=%d pressure=%d (pressed>=%d) x=%d y=%d", pen ? "down" : "up",
-             seen ? 1 : 0, z, TOUCH_Z_MIN, a, b);
+             seen ? 1 : 0, z, Display::touchMin(), a, b);
     reply(p, seq, true, t);
   }
   else if (!strcmp(c0, "TURN") && nt >= 2) {

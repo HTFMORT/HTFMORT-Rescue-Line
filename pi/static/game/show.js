@@ -14,7 +14,7 @@ async function ask(n, w, body) {
   const r = await fetch(url(n, w), body === undefined ? {} : { method: "POST", body: body instanceof Blob ? body : JSON.stringify(body) });
   if (!r.ok) throw Object.assign(Error(r.status === 409 ? "Not during a run. Do it again afterwards" : r.status === 404 ? "The Pi doesn't know the song show yet: run update_pi.bat" : (await r.text()).slice(0, 140)), { run: r.status === 409 }); return r;
 }
-let list = []; async function lists() { try { const r = await fetch("/shows"); if (r.ok) { list = (await r.json()).shows; draw(); } } catch (e) {} }
+let list = []; async function lists() { try { const r = await fetch("/shows"); if (r.ok) { list = (await r.json()).shows; draw(); winSongs(); } else if (r.status === 409) setTimeout(lists, 5000); } catch (e) {} }
 const say = (t, bad) => { const e = $("#ssSay"); e.textContent = t; e.style.color = bad ? "var(--red)" : ""; };
 
 /* ---- the words as pictures: laid out by the browser, two bits a pixel ---- */
@@ -99,6 +99,19 @@ async function fromVideo(f) {
   } catch (e) { say(e.message || String(e), true); n = null; } finally { busy = false; draw(); }
   if (n && song === n) { video = f; own = { name: n, file: f }; await build(); }
 }
+/* a video for the slot machine (Arcade): its sound becomes a song, and that song gets a show with nothing but the video. -> the name of the song */
+async function clip(f, tell) {
+  if (busy) throw Error("Another video is on its way. Try again when it's done"); if (f.size > 600e6) throw Error("That video is bigger than 600 MB. Make it shorter or smaller first");
+  busy = true; draw(); try {
+    tell("Looking at the video…"); await look(f); let n; try { n = await M.add(new File([f], f.name || "Video.mp4", { type: f.type }), "", t => tell(t.replace("Reading", "Taking the sound out of").replace("Preparing", "Preparing the sound of"))); }
+    catch (e) { throw /can't read that format|no sound in it/.test(e.message) ? Error("That video has no sound, or this device can't read it") : /too short/.test(e.message) ? Error("That video is too short. It needs 1.2 s or more") : e; }
+    for (let i = 0; i < 30 && !fileOf(n); i++) await wait(200); const old = (await (await ask(n)).json()).show; if (old?.video) return n; if (old) throw Error(`"${titleOf(n)}" has a song show without a video. Add the video there: Music > Song show`);
+    const r = await readVideo(f, k => tell(`Reading the video: ${Math.round(k * 100)} %. Keep this page open.`)); tell("The Pi listens to the sound…"); for (let i = 0; (await (await ask(n, "lines", { text: "" })).json()).wait; i++) { if (i > 90) throw Error("The Pi hasn't examined the sound yet. Try again in a minute"); await wait(1000); }
+    const head = new TextEncoder().encode(JSON.stringify({ lines: [], timing: "none", text: "", look: "video", style: r.film ? "sharp" : "dots", mix: 0, cards: [], video: { sharp: r.film ? r.film.map(b => b.size) : null, n: r.n, shift: 0, loop: false, sure: true, name: f.name } })), size = new Uint8Array(4); new DataView(size.buffer).setUint32(0, head.length, true);
+    tell("Sending the video to the Pi…"); await ask(n, "", new Blob([size, head, r.out, ...(r.film || [])])); if (song === n) { busy = false; pick(n); } await lists(); return n;
+  } finally { busy = false; draw(); }
+}
+window.Shows = { clip, videos: () => list.filter(x => x.video && fileOf(x.name)).map(x => x.name) };
 async function build() {
   if (busy || !song) return; const name = song, text = $("#ssText").value; if (!text.trim() && !video && !S?.show?.video) return say("Put in the lyrics or a video first.", true);
   busy = true; draw(); try {

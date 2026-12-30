@@ -118,11 +118,22 @@ def _course(name):
         c.text(-95, 260, "Evacuation Zone", 260, 90)
         c.red(370, -50, 0)
         return c
-    if name == "f_octa90":      # his mat, run of Dec 26, 22:19: two 45 deg bends, then a 90 deg corner only 135 mm further
+    if name in ("f_octa90", "f_octa90b"):      # his mat, run of Dec 26, 22:19: two 45 deg bends, then a 90 deg corner only 135 mm further
         c = Course(-500, -500, 900, 900)
+        if name == "f_octa90b":     # run of Dec 29, 23:53: another part of the course (dashes, then a zigzag) 27 cm behind that corner
+            for q in ([(499, 640), (499, 505)], [(499, 484), (499, 387)],
+                      [(493, 340), (499, 264), (537, 193), (456, 196), (466, 110), (535, 65), (515, -25), (600, -100), (600, -300)]):
+                c.line(q, route=False)
         c.line([(0, -150), (0, 300), (95, 395), (230, 395), (230, -350)])
         c.text(290, 475, "Checkpoint", 200, 0, th0=4)      # 80 mm beside the line, strokes as thin as in the recording
         c.red(230, -300, 0)
+        return c
+    if name == "f_octa90c":       # as f_octa90b, but the 90 deg corner goes the other way
+        c = Course(-500, -500, 900, 1200)
+        c.line([(0, -150), (0, 300), (95, 395), (230, 395), (230, 900)])
+        for q in ([(499, 640), (499, 505)], [(499, 484), (499, 387)], [(493, 340), (499, 264), (537, 193), (456, 196), (466, 110), (535, 65)]):
+            c.line(q, route=False)
+        c.red(230, 850, 0)
         return c
     if name == "f_mat":         # Mohamed's printed mat, video of Dec 26, 16:42: green right, a + crossing, a corner, text and
         c = Course(-700, -300, 1500, 1500)                      # printed areas, and a depth camera that sees ghosts
@@ -188,6 +199,16 @@ def _course(name):
                 (-30, 1010), (40, 1080), (40, 1350)])
         c.red(40, 1300, 0)
         return c
+    if name == "f_half":        # half squares: a small one to the left, a bigger one to the right
+        c = Course(-600, -300, 700, 1500)
+        c.line([(0, -150), (0, 300), (-100, 300), (-100, 400), (0, 400), (0, 700), (150, 700), (150, 850), (0, 850), (0, 1300)])
+        c.red(0, 1250, 0)
+        return c
+    if name == "f_sharp":       # his mat, recording of Dec 30, 00:42: a pointed corner of about 98 deg between short pieces
+        c = Course(-600, -300, 800, 1100)
+        c.line([(0, -150), (0, 200), (-133, 291), (-24, 339), (48, 424), (248, 446), (264, 571), (264, 950)])
+        c.red(264, 900, 0)
+        return c
     if name == "f_corner_diag":  # a diagonal line, then a sharp right corner (no green), then a left one
         c = Course(-500, -300, 1100, 1100)
         c.line([(0, -150), (260, 300), (606, 100), (850, 525), (850, 900)])
@@ -203,6 +224,11 @@ def _course(name):
         c.marker(600, 450, -1, 1)
         c.marker(600, 1000, -1, -1)
         c.red(150, 1000, 90)
+        return c
+    if name == "f_loop":        # crosses its own line: straight on there, although it knows that line already
+        c = Course(-800, -300, 1500, 1300)
+        c.line([(0, -150), (0, 700), (400, 700), (400, 250), (-400, 250), (-400, 800)])
+        c.red(-400, 740, 0)
         return c
     if name == "f_near2":       # green right, then only 250 mm further green right again (run of Dec 26, 20:12:56),
         c = Course(-700, -900, 1200, 1100)                       # second squares in the darker green, one after it too
@@ -308,7 +334,7 @@ def _course(name):
     raise KeyError(name)
 
 
-COURSES = ["f_octagon", "f_octa90", "f_mat", "f_edge", "f_curves", "f_corners", "f_zigzag", "f_corner_diag", "f_cross_L", "f_cross_R", "f_side2_L", "f_side2_R", "f_T_L", "f_T_R", "f_T_red", "f_X_red", "f_greens", "f_near2", "f_cross_S", "f_dead", "f_gap", "f_obst", "f_obst_white", "f_obst_wide", "f_wall", "f_aside",
+COURSES = ["f_octagon", "f_octa90", "f_octa90b", "f_octa90c", "f_mat", "f_edge", "f_curves", "f_corners", "f_zigzag", "f_half", "f_sharp", "f_corner_diag", "f_cross_L", "f_cross_R", "f_side2_L", "f_side2_R", "f_T_L", "f_T_R", "f_T_red", "f_X_red", "f_greens", "f_near2", "f_loop", "f_cross_S", "f_dead", "f_gap", "f_obst", "f_obst_white", "f_obst_wide", "f_wall", "f_aside",
            "f_silver", "f_exit", "f_tour"]
 
 

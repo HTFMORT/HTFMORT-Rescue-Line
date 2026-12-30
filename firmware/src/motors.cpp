@@ -56,14 +56,17 @@ static bool configure() {
   if (ybType == 0) return true;
   uint8_t t[2] = {ybType, 0};
   bool ok = Bus::write(YB_WIRE, ADDR_YAHBOOM, REG_TYPE, t, 2);
-  delay(20);
+  delay(100);                       // it saves the type first: a dead zone sent too soon gets lost
   ok &= Bus::write16be(YB_WIRE, ADDR_YAHBOOM, REG_DEADZONE, ybDeadzone);
   delay(20);
   return ok;
 }
 
 static void readEncoders() {
+  static uint8_t nth = 0;
+  nth = (nth + 1) % 10;
   for (uint8_t ch = 1; ch <= 4; ch++) {
+    if (nth && ch != MOTOR_LEFT_CH && ch != MOTOR_RIGHT_CH) continue;   // the tracks each time, the others every 10th
     uint16_t hi = 0, lo = 0;
     uint8_t reg = REG_ENC_TOTAL_HI + (ch - 1) * 2;
     if (Bus::read16be(YB_WIRE, ADDR_YAHBOOM, reg, hi) &&

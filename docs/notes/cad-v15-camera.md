@@ -1,8 +1,12 @@
 # Camera support v15 (built Dec 26, 2026, changed Dec 28 and 29)
 
-Status Dec 29, 2026: the first version is printed, but it doesn't work well: the horn kept slipping (Mohamed). New tray and new frame designed, not printed yet.
+**Status Dec 30, 2026: printed, on the robot, and it works** (Mohamed: "worked very well", video). The camera turns with the servo every time.
+- It has a small wiggle when he pushes it with a finger. He keeps it like that and decides later if it ever becomes a problem.
+- He thinks the M4 screw is not tight enough. By design that screw only clamps the sleeve to the tray, the hinge itself is loose on purpose. If the wiggle has to go: print a thicker sleeve (`sleeve_d`), don't squeeze the hinge, or the servo gets stuck again.
+- Still to do after the change: teach both camera poses and the pickup spot again, set min and max of the camera tilt.
+- The camera support is in all robot models now: whole robot v18, web page, touch screen, pictures.
 
-## Changed Dec 29, last version: horn screwed on, like on the claws
+## Changed Dec 29, the version that is on the robot: horn screwed on, like on the claws
 Mohamed: "This idea didn't really work well because the horn kept slipping, i like the horn idea you did on the claw arm servos".
 - **Design mistake found:** the ears of the servo were 1.7 mm too far from the servo bottom in the camera model (18.5 instead of 16.75 mm, manufacturer drawing). His own measurement of Nov 7 (servo bottom to top of the horn = 30 mm) was in the notes, and the claws use it correctly. So the horn pocket of the old tray was about 1.3 mm too shallow: the tray pushed the horn off the shaft and was pressed against the left wall. This probably explains a good part of "sometimes it turns, sometimes not".
 - Horn lies flat in the tray, 2 x M2x8 through its first and last hole (7.5 and 13.5 mm from the middle, opened to 2 mm), nuts on the other side.
@@ -10,7 +14,7 @@ Mohamed: "This idea didn't really work well because the horn kept slipping, i li
 - Everything on the servo side is measured from the ears: `horn_top` 13.25, `horn_face` 12.6. **Measure before printing:** ears to top of the horn 12.7 to 13.8 mm.
 - Left ear smaller, no insert, hole 5.2 for the screwdriver. Sleeve 1.0 mm longer than needed. More room next to the servo ears.
 - The frame is the same as in the version before (11 mm hole on the left). Old frame and old tray don't fit any more.
-- Checked: free from 22 to 81 degrees. Between 25 and 75 nothing touches with the servo 1 degree crooked and the horn 0.3 mm too high or too low. Every part can be pushed in and every screw reached. Not checked: a real print, the script in the real Fusion, the cable stiffness.
+- Checked: free from 22 to 81 degrees. Between 25 and 75 nothing touches with the servo 1 degree crooked and the horn 0.3 mm too high or too low. Every part can be pushed in and every screw reached. Not checked in the model: the cable stiffness.
 - Limits: find the slider number where the camera looks 50 degrees down, then minus 22 and plus 22. The teeth of the shaft shift the numbers.
 - Guide with pictures: `assembly_guide/HTFMORT_camera_assembly_guide.pdf`.
 
@@ -27,8 +31,8 @@ Mohamed: "This idea didn't really work well because the horn kept slipping, i li
 Two printed parts instead of five: `cam_frame` (one piece, two cheeks) and `cam_tray` (one piece, no lid). For the OAK-D Lite and the ES08MA servo.
 
 ## Files
-- Laptop: `hardware/cad/02_camera/v15_new_not_printed_yet`: `HTFMORT_camera_v15_print.3mf` (everything), `HTFMORT_camera_tray_and_sleeves.3mf`, `HTFMORT_camera_reprint_frame_and_sleeves.3mf`, `HTFMORT_camera_sleeves_only.3mf`, STL, STEP, Fusion script, `HOW_TO.txt`, `assembly.png`, `whats_new.png`, `test_before_printing.png`, `assembly_guide` (pictures of every step)
-- Whole robot v17 (arm v15, speaker box v1, camera support v15): a separate archive (it contains the makers' models)
+- Laptop: `hardware\cad\02_camera\v15_on_the_robot`: `HTFMORT_camera_v15_print.3mf` (everything), `HTFMORT_camera_tray_and_sleeves.3mf`, `HTFMORT_camera_reprint_frame_and_sleeves.3mf`, `HTFMORT_camera_sleeves_only.3mf`, STL, STEP, Fusion script, `HOW_TO.txt`, `assembly.png`, `whats_new.png`, `test_before_printing.png`, `assembly_guide` (pictures of every step)
+- Whole robot v18 (arm v15 on the old base, speaker box v1, camera support v15, side plates, front face): `3D ROBOT PARTS\00_whole_robot` (not on GitHub: it contains the makers' models)
 - `3D ROBOT PARTS` is the clean folder for all printed parts.
 
 ## Why the old one moved
@@ -52,7 +56,7 @@ The calculation gives the first v15 frame 1.6 times the sideways stiffness of th
 - Manufacturer's camera model in the tray: no overlap, M4 holes within 0.1 mm.
 - Both arms (v14, v15) from -90 to +55: smallest gap 7 mm. Nothing touches on the rest of the robot.
 - STL and 3MF closed. Fusion script tested only with the stand-in, also with 26 changed sizes.
-- Not checked: a real print, the real Fusion. The gear bump of the servo is taken from a photo.
+- The gear bump of the servo is taken from a photo.
 
 ## After mounting
 Teach again: both camera poses (`cam_collect`, `cam_line`) and the pickup spot. Set the limits of "Camera tilt" (`cam_tilt` in the Pi's config.json, now 0 to 180) as described above.

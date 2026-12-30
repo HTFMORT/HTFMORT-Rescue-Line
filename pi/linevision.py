@@ -30,8 +30,10 @@ In the map it finds:
             ignored, the line turns away from those.
 """
 import collections
+import heapq
 import logging
 import math
+import time
 
 import cv2
 import numpy as np
@@ -65,10 +67,13 @@ DEFAULTS = {
     "green_h": [35, 95],
     "green_s": 60,
     "green_v": 35,
+    "red_h": [-10, 8],         # hue from .. to, negative = below 180 (red lies on both ends of the scale)
     "red_s": 90,
     "red_v": 50,
     "red_min_w_mm": 110,       # a red strip at least this wide across the path = goal
     "silver": True,            # look for the silver strip (evacuation zone entrance)
+    "silver_s": 50,            # silver = less colour than this ...
+    "silver_hi": 0.88,         # ... and darker than this share of the floor's brightness (or shining)
     # obstacles (depth image)
     "obstacle": True,
     "obst_h_mm": 90,           # taller than this (obstacles are >= 15 cm; ramps stay below)
@@ -227,7 +232,7 @@ class Geometry:
 
 class FloorMotion:
     """How far the robot really drove (mm), from two pictures of the floor: tape, print, seams and creases come
-    closer. The gyro says how much it turned. There are no encoders, and reckoned from the motor power it was
+    closer. The gyro says how much it turned. For when no track encoder counts: reckoned from the motor power it was
     wrong by up to 80 mm behind a turn, when the tracks hardly moved (Dec 26, 2026, 22:19)."""
 
     EDGE, LEAST = 0.012, 0.2      # weaker edges don't count; least amount of edges in view
@@ -305,6 +310,9 @@ class LineVision:
         self.self_mask = None      # image areas that are the robot itself (learned at the run start)
         self.learn_frames = 0
         self.last = None
+        self.colours = None        # (green, red) of the last map, for the Calibration page
+        self._rul = (None, None, None)                 # ruler(): (picture number, its result, its own geometry)
+        self._rul_next = 0.0
         self.floors = collections.deque(maxlen=4)      # (seq, floor picture, mask) for FloorMotion
 
     def set_cfg(self, cfg):
@@ -347,23 +355,15 @@ class LineVision:
         H, S, V = hsv[..., 0], hsv[..., 1], hsv[..., 2]
         self.floors.append((seq,) + FloorMotion.prep(V, valid))
         Vb = cv2.medianBlur(V, 3)
-        # floor brightness per row (lighting changes with distance / shadows)
-        vf = np.where(valid, Vb, 0).astype(np.float32)
-        nvalid = valid.sum(axis=1)
-        if nvalid.sum() < 50:
+        if valid.sum() < 50:
             obs["ok"] = False
             self.last = (obs, bird, None)
             return obs
-        rowp = np.sort(vf, axis=1)
-        idx = np.clip(g.W - 1 - (nvalid * 0.25).astype(int), 0, g.W - 1)       # 75th percentile of the valid ones
-        row_floor = rowp[np.arange(g.H), idx]
-        glob = float(np.percentile(Vb[valid], 75))
-        row_floor = np.where(nvalid >= 6, row_floor, glob)
-        row_floor = cv2.blur(row_floor.astype(np.float32).reshape(-1, 1), (1, 9)).ravel()
+        row_floor, glob = self._row_floor(g, Vb, valid)
         thr = np.minimum(fnum(c, "black_max_v"), fnum(c, "black_ratio") * row_floor)[:, None]
         obs["floor_v"] = round(glob, 1)
         green = valid & self._is_green(H, S, V)
-        red = valid & ((H <= 8) | (H >= 170)) & (S >= fnum(c, "red_s")) & (V >= fnum(c, "red_v"))
+        red = valid & self._is_red(H, S, V)
         colour = cv2.dilate((green | red).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
         black = valid & (Vb < thr) & ~colour
         self._colour = colour
@@ -417,8 +417,11 @@ class LineVision:
             if near:
                 obs["line"] = True
                 obs["target"] = near_pt
+                m = lab == near
+                k = max(1, int(m.sum()) // 30)
                 obs["near"] = {"x": near_pt[0], "y": near_pt[1], "d": near_d,
-                               "len": float(stats[near, cv2.CC_STAT_AREA] * s * s / 15.0)}
+                               "len": float(stats[near, cv2.CC_STAT_AREA] * s * s / 15.0),
+                               "pts": list(zip(X[m][::k].tolist(), Y[m][::k].tolist()))}
         # ---- green squares
         obs["markers"] = self._markers(g, green, black, lab, obs)
         self._side_from_stem(obs)
@@ -426,15 +429,27 @@ class LineVision:
         obs["red"] = self._strip(g, red, valid, fnum(c, "red_min_w_mm"), obs.get("path") if obs.get("entry") else None)
         # ---- silver strip (grey / shiny band across the path, no black line beyond)
         if c.get("silver", True):
-            grey = valid & ~black & ~colour & (S < 50) & (((Vb > thr * 1.3) & (Vb < 0.88 * row_floor[:, None])) |
-                                                       ((V >= 250) & (row_floor[:, None] < 225)))
+            grey = self._is_silver(valid & ~black & ~colour, S, V, Vb, thr, row_floor)
             obs["silver"] = self._band(g, grey, valid, black)
         # ---- obstacle in front (depth)
         if depth is not None and c.get("obstacle", True):
             linem = (lab == best) if obs["entry"] else black
             obs["obstacle"], obs["free"] = self._obstacle(depth, g, bgr, linem)
         self.last = (obs, bird, black)
+        self.colours = (green, red)
         return obs
+
+    @staticmethod
+    def _row_floor(g, Vb, valid):
+        """Floor brightness per row (lighting changes with distance / shadows), and of the whole map."""
+        vf = np.where(valid, Vb, 0).astype(np.float32)
+        nvalid = valid.sum(axis=1)
+        rowp = np.sort(vf, axis=1)
+        idx = np.clip(g.W - 1 - (nvalid * 0.25).astype(int), 0, g.W - 1)       # 75th percentile of the valid ones
+        row_floor = rowp[np.arange(g.H), idx]
+        glob = float(np.percentile(Vb[valid], 75))
+        row_floor = np.where(nvalid >= 6, row_floor, glob)
+        return cv2.blur(row_floor.astype(np.float32).reshape(-1, 1), (1, 9)).ravel(), glob
 
     # ------------------------------------------------------------------ line
     def _trace_line(self, obs, g, comp, lab, n, stats, best):
@@ -588,7 +603,7 @@ class LineVision:
                     obs["gap"] = {"x": float(g.X[other][j]), "y": float(g.Y[other][j]), "d": float(along[j])}
         obs["stem"] = self._stem(g, reached, ex0, obs)
         for e in obs["exits"]:
-            e.pop("path", None)
+            e["pts"] = [centre(i) for i in e.pop("path")[::3]]
 
     def _stem(self, g, reached, ex0, obs):
         """The straight piece of line the robot is on: from the bottom of the view up to where
@@ -1084,7 +1099,182 @@ class LineVision:
         return bright & (((H >= g0) & (H <= g1) & (S >= fnum(c, "green_s"))) |
                          ((H >= 38) & (H <= 88) & (S >= max(120.0, fnum(c, "green_s")))))
 
+    def _is_red(self, H, S, V):
+        c = self.cfg
+        h0, h1 = c.get("red_h", DEFAULTS["red_h"])
+        hue = (H >= h0 + 180) | (H <= h1) if h0 < 0 else (H >= h0) & (H <= h1)
+        return hue & (S >= fnum(c, "red_s")) & (V >= fnum(c, "red_v"))
+
+    def _is_silver(self, where, S, V, Vb, thr, row_floor, hi=None, s_max=None):
+        """Grey: no colour, darker than the floor but not black; or shining when the floor doesn't."""
+        hi = fnum(self.cfg, "silver_hi") if hi is None else hi
+        s_max = fnum(self.cfg, "silver_s") if s_max is None else s_max
+        rf = row_floor[:, None]
+        return where & (S < s_max) & (((Vb > thr * 1.3) & (Vb < hi * rf)) | ((V >= 250) & (rf < 225)))
+
     # ------------------------------------------------------------------ calibration
+    def _cal_map(self, bgr, K):
+        """The map in colours, for measuring: geometry, usable part, hue, saturation, brightness, smoothed brightness."""
+        h, w = bgr.shape[:2]
+        g = self.geometry(K, (w, h))
+        bird = cv2.remap(bgr, g.mapx, g.mapy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+        valid = g.valid.copy()
+        if self.self_mask is not None:
+            valid &= cv2.remap(self.self_mask, g.mapx / 4, g.mapy / 4, cv2.INTER_NEAREST) == 0
+        hsv = cv2.cvtColor(bird, cv2.COLOR_BGR2HSV)
+        H, S, V = (hsv[..., i].astype(np.int32) for i in range(3))
+        return g, valid, H, S, V, cv2.medianBlur(hsv[..., 2], 3)
+
+    def calibrate_black(self, bgr, K):
+        """A piece of the black line and the floor in view, any shape: black_ratio in the middle between the tape and the
+        floor (there the line keeps its real width), black_max_v just above that on the brightest floor in view.
+        Returns (ok, why, result)."""
+        g, valid, H, S, V, Vb = self._cal_map(bgr, K)
+        s = g.s
+        if valid.sum() < 200:
+            return False, "no floor in view", None
+        rf, _ = self._row_floor(g, Vb, valid)
+        ratio = Vb / np.maximum(rf[:, None], 1.0)
+        colour = cv2.dilate((self._is_green(H, S, V) | self._is_red(H, S, V)).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        best = None
+        for t in (0.45, 0.55, 0.35, 0.65, 0.75):
+            m = (valid & ~colour & (ratio < t)).astype(np.uint8)
+            n, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+            line, parts = np.zeros(m.shape, bool), []
+            for i in range(1, n):
+                if st[i, cv2.CC_STAT_AREA] * s * s < 19 * 60:             # at least 6 cm of line
+                    continue
+                p = lab == i
+                # as thick as the tape (19 mm, more where lines meet): not letters, seams, a carpet, the robot's shadow
+                half = float(cv2.distanceTransform(np.pad(p, 1).astype(np.uint8), cv2.DIST_L2, 5).max()) * s
+                if 6 <= half <= 20 and solidity(p, s, ~valid) >= 0.6:
+                    parts.append((float(np.median(ratio[p])), p))
+            for q, p in parts:                                        # grey print isn't the line: only what is as black as the blackest
+                if q <= min(0.5, min(parts, key=lambda a: a[0])[0] + 0.15):
+                    line |= p
+            if line.sum() > (best[0].sum() if best else 0) * 1.3:
+                best = (line, m > 0)
+        if best is None:
+            return False, "no black line found: put the robot so that the map shows a piece of line (6 cm or more) and floor beside it", None
+        line, dark = best
+        core = cv2.erode(line.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        core = core if core.sum() >= 20 else line
+        near = cv2.dilate((dark | colour).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+        floor = valid & ~near
+        if floor.sum() < 0.35 * valid.sum():
+            return False, "too little floor beside the line in view: the map should show mostly floor", None
+        r_line, r_floor = float(np.percentile(ratio[core], 90)), float(np.percentile(ratio[floor], 2))
+        lo, hi = r_line + 0.05, r_floor - 0.05
+        thr = (float(np.median(ratio[core])) + float(np.median(ratio[floor]))) / 2
+        warn = []
+        if lo <= hi:
+            thr = min(max(thr, lo), hi, thr + 0.1)
+        else:
+            warn.append("the line and the darkest part of the floor are almost equally dark (a shadow, dirt, shiny tape?): check with Preview")
+        thr = round(min(max(thr, 0.2), 0.9), 2)
+        max_v = int(np.clip(round(max(thr * float(rf[valid.any(axis=1)].max()), 1.25 * np.percentile(Vb[core], 98)) * 1.03), 40, 200))
+        blk = valid & ~colour & (Vb < np.minimum(max_v, thr * rf[:, None]))
+        if blk[core].mean() < 0.9:
+            warn.append(f"only {100 * blk[core].mean():.0f} % of the line passes (a reflection on it?)")
+        res = {"black_ratio": thr, "black_max_v": max_v, "line": [round(float(np.median(ratio[core])), 2), round(r_line, 2)],
+               "floor": [round(r_floor, 2), round(float(np.median(ratio[floor])), 2)], "found_pct": round(100 * float(blk[core].mean())),
+               "floor_pct": round(100 * float(blk[floor].mean()), 1), "mm2": round(float(line.sum()) * s * s), "warn": warn}
+        return True, "", res
+
+    def calibrate_red(self, bgr, K):
+        """The red strip (or a longer piece of the same red) in view: red_h, red_s, red_v so that it passes and the floor
+        doesn't. The hue is only ever made wider than the standard. Returns (ok, why, result)."""
+        g, valid, H, S, V, Vb = self._cal_map(bgr, K)
+        s = g.s
+        hue = (H + 90) % 180 - 90                             # red around 0: -20 .. 14
+        k3 = np.ones((3, 3), np.uint8)
+        cand = cv2.morphologyEx((valid & (hue >= -20) & (hue <= 14) & (S >= 70) & (V >= 35)).astype(np.uint8), cv2.MORPH_OPEN, k3)
+        n, lab, st, _ = cv2.connectedComponentsWithStats(cand, connectivity=8)
+        blobs = []
+        for i in range(1, n):
+            mm2 = st[i, cv2.CC_STAT_AREA] * s * s
+            if mm2 < 1200:                                    # smaller than ~ 25 x 50 mm
+                continue
+            m = lab == i
+            ys, xs = np.nonzero(m)
+            (_, _), (rw, rh), _ = cv2.minAreaRect(np.stack([xs, ys], -1).astype(np.float32))
+            long_, thin = max(rw, rh) * s + s, min(rw, rh) * s + s
+            if not 12 <= thin <= 70 or long_ < 60 or mm2 < 0.6 * long_ * thin:
+                continue                                      # a strip: long, thin and filled
+            blobs.append((float(np.median(S[m])) * min(long_, 250), i, float(np.median(hue[m])), float(np.median(S[m])), long_, thin))
+        if not blobs:
+            return False, "no red strip found: put it in front of the robot, where the map shows floor, at least 6 cm of it in view", None
+        blobs.sort(reverse=True)
+        _, _, h_ref, s_ref, long_, thin = blobs[0]
+        red = np.isin(lab, [b[1] for b in blobs if abs(b[2] - h_ref) <= 6 and b[3] >= 0.7 * s_ref])
+        core = cv2.erode(red.astype(np.uint8), k3) > 0
+        core = core if core.sum() >= 20 else red
+        d0, d1 = DEFAULTS["red_h"]
+        h0 = int(max(-20, min(d0, np.percentile(hue[core], 5) - 4)))
+        h1 = int(min(14, max(d1, np.percentile(hue[core], 95) + 4)))
+        other = valid & ~(cv2.dilate(red.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0) & (hue >= h0) & (hue <= h1) \
+            & (V >= 0.5 * np.median(V[valid]))                # reddish floor; dark things beside the field don't count
+        floor_s = float(np.percentile(S[other], 99)) if other.sum() > 50 else 0.0
+        red_s = float(np.percentile(S[core], 5))
+        lo, hi = max(80.0, floor_s + 10), red_s * 0.85
+        warn = []
+        if lo <= hi:
+            s_thr = (lo + hi) / 2
+        else:
+            s_thr = max(60.0, 0.7 * red_s)
+            warn.append("something else in view is almost as red as the strip (a carpet beside the field?): turn the robot so that "
+                        "only the field is in view and calibrate again" if floor_s > 70 else "the strip looks pale: is the light too strong?")
+        s_thr = int(round(s_thr))
+        v_thr = int(np.clip(round(np.percentile(V[core], 5) * 0.4), 20, 110))
+        ok = (hue >= h0) & (hue <= h1) & (S >= s_thr) & (V >= v_thr)
+        found = float(ok[core].mean())
+        if found < 0.9:
+            warn.append(f"only {found * 100:.0f} % of the strip passes (a reflection on it?)")
+        return True, "", {"red_h": [h0, h1], "red_s": s_thr, "red_v": v_thr, "strip": [round(long_), round(thin)],
+                          "red": {k: [int(np.percentile(a[core], 5)), int(np.percentile(a[core], 95))] for k, a in (("h", hue), ("s", S), ("v", V))},
+                          "floor_s": round(floor_s), "found_pct": round(found * 100), "warn": warn}
+
+    def calibrate_silver(self, bgr, K):
+        """The silver strip across the path, where the line ends. Tries the settings one after the other with the same search
+        as in the run and takes the middle of those that find a band as deep as the tape. Returns (ok, why, result)."""
+        c = self.cfg
+        g, valid, H, S, V, Vb = self._cal_map(bgr, K)
+        if valid.sum() < 200:
+            return False, "no floor in view", None
+        rf, _ = self._row_floor(g, Vb, valid)
+        thr = np.minimum(fnum(c, "black_max_v"), fnum(c, "black_ratio") * rf)[:, None]
+        colour = cv2.dilate((self._is_green(H, S, V) | self._is_red(H, S, V)).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        black = cv2.morphologyEx((valid & (Vb < thr) & ~colour).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)) > 0
+        his = [round(0.68 + 0.02 * i, 2) for i in range(15)]                    # 0.68 .. 0.96
+        for s_max in (50, 70, 90):
+            run, best = [], []
+            for hi in his:
+                b = self._band(g, self._is_silver(valid & ~black & ~colour, S, V, Vb, thr, rf, hi, s_max), valid, black)
+                if b and 14 <= b["h"] <= 45 and (not run or abs(b["y"] - run[-1][1]["y"]) <= 12):
+                    run.append((hi, b))
+                    best = run if len(run) > len(best) else best
+                else:
+                    run = []
+            if len(best) >= 3:
+                hi, b = best[len(best) // 2]
+                if len(best) == len(his):                     # it shines: the darkness doesn't matter
+                    hi = DEFAULTS["silver_hi"]
+                return True, "", {"silver_s": s_max, "silver_hi": hi, "y": round(b["y"]), "deep_mm": round(b["h"]),
+                                  "range": [best[0][0], best[-1][0]], "shines": len(best) == len(his),
+                                  "warn": [] if len(best) >= 5 else ["it hardly differs from the floor: check with Preview from a few places"]}
+        return False, "no silver strip found: put the robot straight in front of it, 5 to 15 cm away, the strip right across the map " \
+                      "and no black line behind it. Calibrate black first", None
+
+    def calibrate_floor(self, depth, K):
+        """Tilt, roll and lens height from the floor in the depth picture: no line needed. Returns (ok, why, result)."""
+        fl, why = self.floor_from_depth(depth, K)
+        if not fl:
+            return False, why, None
+        d = fl["pitch_deg"] - fnum(self.cfg, "pitch_deg")
+        fl["warn"] = [f"the tilt is {abs(d):.1f}° {'more' if d > 0 else 'less'} than before: did the camera or its servo move? Then "
+                      "calibrate on a straight line too, as soon as you can"] if abs(d) > 4 else []
+        return True, "", fl
+
     def calibrate_green(self, bgr, K):
         """Green square(s) in view (anywhere on the map): measure their colour and the floor's, and
         pick green_h / green_s / green_v so the squares pass with margin and the floor doesn't.
@@ -1225,8 +1415,8 @@ class LineVision:
         return {"pitch_deg": round(pitch, 1), "roll_deg": round(roll, 1), "cam_h_mm": round(d, 1),
                 "floor_pts": int(len(inl))}, ""
 
-    def calibrate_straight(self, bgr, K, line_w_mm=None, depth=None):
-        """Robot centred on a straight line, pointing along it. Tilt, roll and lens height come from the
+    def calibrate_straight(self, bgr, K, line_w_mm=None, depth=None, strict=False):
+        """strict: refuse a line that isn't straight (turn and side offset would come out wrong). Robot centred on a straight line, pointing along it. Tilt, roll and lens height come from the
         floor in the depth picture; yaw (line straight ahead) and cam_x (line under the centre) from the
         line. Without depth, the tilt comes from the line (edges parallel)."""
         c = dict(self.cfg)
@@ -1245,7 +1435,7 @@ class LineVision:
         rowf = cv2.blur(rowf.reshape(-1, 1), (1, 15)).ravel()
         thr = np.minimum(fnum(c, "black_max_v"), fnum(c, "black_ratio") * rowf)[:, None]
         colour = self._is_green(H, S, V) | \
-                 (((H <= 8) | (H >= 170)) & (S >= fnum(c, "red_s")) & (V >= fnum(c, "red_v")))
+                 self._is_red(H, S, V)
         m = ((V < thr) & ~colour).astype(np.uint8)
         if self.self_mask is not None:                  # the robot's own parts (learned from depth)
             sm = cv2.resize(self.self_mask, (w, h), interpolation=cv2.INTER_NEAREST)
@@ -1324,7 +1514,8 @@ class LineVision:
             else:
                 hi = mid
         yaw = (lo + hi) / 2
-        if abs(drift(yaw)[0]) > 0.05:
+        aimed = abs(drift(yaw)[0]) <= 0.05
+        if not aimed:
             yaw = y0
         c["yaw_deg"] = round(yaw, 1)
         k, a = drift(yaw)
@@ -1332,15 +1523,40 @@ class LineVision:
         x_near = float(a + k * np.min((yl + yr) / 2))
         c["cam_x_mm"] = round(fnum(c, "cam_x_mm") - x_near, 1)
         width = float(np.median(xr - xl))
+        # is it straight? The nearest 25 cm, as they lie on the floor now
+        xm, ym, wd = (xl + xr) / 2, (yl + yr) / 2, xr - xl
+        near = ym <= ym.min() + 250
+        reach = float(np.ptp(ym[near]))
+        A = np.vstack([ym[near], np.ones(int(near.sum()))]).T
+        off = np.abs(xm[near] - A @ np.linalg.lstsq(A, xm[near], rcond=None)[0])
+        bent = float(np.percentile(off, 95))
+        wide = float((wd[near] > 1.7 * max(width, 1)).mean())
+        why = []
+        if reach < 150:
+            why.append(f"only {reach:.0f} mm of it can be seen in one piece (a gap or a corner?), 150 mm needed")
+        if bent > 4:
+            why.append(f"it bends: up to {bent:.0f} mm beside a straight line")
+        if wide > 0.06:
+            why.append("another line meets it")
+        if not aimed:
+            why.append("it runs more than 15° to the side: point the robot along it")
+        if why and strict:
+            return False, "this line isn't straight: " + "; ".join(why) + ". Use a straight piece, or " \
+                          "press Only tilt and height, which needs no line", None
         res = {"pitch_deg": c["pitch_deg"], "yaw_deg": c["yaw_deg"], "cam_x_mm": c["cam_x_mm"],
                "line_w_mm": round(width, 1), "seen_mm": [round(float(yl.min())), round(float(yl.max()))],
-               "from_depth": bool(fl)}
+               "from_depth": bool(fl), "straight": not why, "bent_mm": round(bent, 1)}
         if fl:
             res["roll_deg"], res["cam_h_mm"] = c["roll_deg"], c["cam_h_mm"]
         elif line_w_mm:
             c["cam_h_mm"] = round(fnum(c, "cam_h_mm") * float(line_w_mm) / max(width, 1), 1)
             res["cam_h_mm"] = c["cam_h_mm"]
         warn = []
+        if why:
+            warn.append("the line isn't straight (" + "; ".join(why) + "): the turn and the side offset are probably wrong. Undo brings the old values back")
+        dy, dx = c["yaw_deg"] - y0, c["cam_x_mm"] - fnum(self.cfg, "cam_x_mm")
+        if not why and (abs(dy) > 4 or abs(dx) > 15):
+            warn.append(f"a big change against before (turn {dy:+.1f}°, side {dx:+.0f} mm): was the robot centred on the line and pointing along it?")
         if c["pitch_deg"] < 35:
             warn.append(f"the camera looks almost straight ahead ({c['pitch_deg']}° down): tilt it down to "
                         "about 50-60° (its slider is in the Line tab, Camera & arm), press Save tilt and calibrate again")
@@ -1353,6 +1569,292 @@ class LineVision:
         return True, "", res
 
     # ------------------------------------------------------------------ drawing
+    RULER_FAR = 640.0          # mm ahead: the camera sees farther than the map, the line there is measured too
+
+    def ruler(self, bgr, K, seq=None):
+        """How long the piece of line in front of the robot is, from where it comes into view to the next crossing, its
+        end or the edge of the picture, measured along its middle on the floor (so with the camera position as it is
+        set: next to a real ruler it shows whether that is right). For the page, never used by the run.
+        {"pts": middle line, mm from the robot, "mm": length, "to": "crossing" | "end" | "view"} or None."""
+        t = time.time()
+        if seq is not None and (self._rul[0] == seq or t < self._rul_next):       # (it may take a third of the time at most)
+            return self._rul[1]
+        h, w = bgr.shape[:2]
+        c = dict(self.cfg, mm_px=2.0, map_x_mm=260.0)
+        c["map_y1_mm"] = max(fnum(c, "map_y1_mm"), self.RULER_FAR)
+        g = self._rul[2]
+        if g is None or g.made != Geometry.key(c, K, (w, h)):
+            g = Geometry(c, K, (w, h))
+            g.made = Geometry.key(c, K, (w, h))
+        try:
+            r = self._ruler(bgr, g)
+        except Exception:                                 # only a drawing: it must not take the picture away
+            log.exception("ruler")
+            r = None
+        self._rul, self._rul_next = (seq, r, g), t + 3 * (time.time() - t)
+        return r
+
+    def _ruler(self, bgr, g):
+        s, c = g.s, self.cfg
+        obs = self.last[0] if self.last else {}
+        if not obs.get("line"):
+            return None                                       # the same line as in the run, or none
+        at = obs["path"][0] if obs.get("entry") and obs.get("path") else obs.get("target")
+        if not at:
+            return None
+        bird = cv2.remap(bgr, g.mapx, g.mapy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+        valid = g.valid.copy()
+        if self.self_mask is not None:
+            valid &= cv2.remap(self.self_mask, g.mapx / 4, g.mapy / 4, cv2.INTER_NEAREST) == 0
+        if valid.sum() < 200:
+            return None
+        hsv = cv2.cvtColor(bird, cv2.COLOR_BGR2HSV)
+        H, S, V = (hsv[..., i].astype(np.int32) for i in range(3))
+        Vb = cv2.medianBlur(hsv[..., 2], 3)
+        rf, _ = self._row_floor(g, Vb, valid)
+        thr = np.minimum(fnum(c, "black_max_v"), fnum(c, "black_ratio") * rf)[:, None]
+        colour = cv2.dilate((valid & (self._is_green(H, S, V) | self._is_red(H, S, V))).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        black = (valid & (Vb < thr) & ~colour).astype(np.uint8)
+        raw = valid & (V < thr) & ~colour
+        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+        black = cv2.morphologyEx(cv2.morphologyEx(black, cv2.MORPH_CLOSE, k), cv2.MORPH_OPEN, k)      # tile seams, print
+        n, lab, st, _ = cv2.connectedComponentsWithStats(black, connectivity=8)
+        best, near = None, 25.0
+        for i in range(1, n):
+            if st[i, cv2.CC_STAT_AREA] * s * s < 600:
+                continue
+            m = lab == i
+            d = float(np.hypot(g.X[m] - at[0], g.Y[m] - at[1]).min())
+            if d < near and solidity(m, s, ~valid) >= 0.5:
+                best, near = m, d
+        if best is None:
+            return None
+        # its core, one line wide: from the nearest point to the farthest one along the line
+        half = cv2.distanceTransform(np.pad(best | ~valid, 1).astype(np.uint8), cv2.DIST_L2, 5)[1:-1, 1:-1]
+        half[~best] = 0
+        hw = float(np.median(half[(half > 2) & (half >= cv2.dilate(half, np.ones((3, 3), np.uint8)) - 0.01)])) if (half > 2).any() else 0
+        core = half >= max(1.5, 0.45 * hw)
+        nc, cl, cs, _ = cv2.connectedComponentsWithStats(core.astype(np.uint8), connectivity=8)
+        if hw < 2 or nc < 2:
+            return None
+        core = cl == 1 + int(np.argmax(cs[1:, cv2.CC_STAT_AREA]))
+        W = g.W
+        rows, cols = np.nonzero(core)
+        # the piece starts where it is closest to the robot, in its own end there
+        i0 = int(np.argmin(np.hypot(g.X[rows, cols] - at[0], g.Y[rows, cols] - at[1])))
+        start = self._far_from(core, W, int(rows[i0]) * W + int(cols[i0]), 1.8 * hw)
+        # the middle of the line around every point
+        r = int(round(1.2 * hw)) + 1
+        yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
+        disc = (yy * yy + xx * xx <= r * r).astype(np.float32)
+        b = best.astype(np.float32)
+        area = np.maximum(cv2.filter2D(b, -1, disc, borderType=cv2.BORDER_CONSTANT), 1)
+        rr, cc = np.mgrid[0:g.H, 0:W].astype(np.float32)
+        mr, mc = (cv2.filter2D(b * q, -1, disc, borderType=cv2.BORDER_CONSTANT) / area for q in (rr, cc))
+
+        def middle(path):
+            pr, pc = np.divmod(np.array(path), W)
+            M = np.stack([mr[pr, pc], mc[pr, pc]], -1).astype(np.float64)
+            return M, self._fork(best, half, valid, M, hw)
+        path = self._walk(core, half, W, start, hw)
+        M, mid = middle(path)
+        if mid is None and len(path) > 4:                     # no crossing: the whole piece, from its end nearer to the robot
+            way = self._walk(core, half, W, path[-1], hw)[::-1]
+            M2, mid2 = middle(way)
+            if mid2 is None:
+                M = M2
+        to = "view"
+        if mid is not None:
+            to, M = "crossing", M[:1 + int(np.argmin(np.hypot(*(M - mid).T)))]
+        if len(M) < 5:
+            return None
+        L = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(M, axis=0).T))])
+        # near an end (and a crossing) the middle is pulled aside: from where the circle fits straight on
+        i0, i1 = int(np.searchsorted(L, r)), int(np.searchsorted(L, L[-1] - (2.8 * hw if to == "crossing" else r)))
+        if i1 - i0 < 3:
+            i0, i1 = int(np.searchsorted(L, 0.25 * L[-1])), int(np.searchsorted(L, 0.75 * L[-1]))
+        Q = M[i0:i1 + 1]
+        if len(Q) < 3:
+            return None
+        # straight pieces with the corners where they meet: a middle line cuts every corner short
+        keep = _dp(Q.astype(np.float32), 3.0 / s)
+        vert = [Q[0]]
+        lines = [self._fit(Q[a:b + 1]) for a, b in zip(keep[:-1], keep[1:])]
+        vert[0] = lines[0][0] + ((Q[0] - lines[0][0]) @ lines[0][1]) * lines[0][1]
+        for (p0, d0), (p1, d1), q in zip(lines[:-1], lines[1:], keep[1:-1]):
+            v = Q[q]
+            den = d0[0] * d1[1] - d0[1] * d1[0]
+            if abs(den) > 0.25:                                           # a turn of 15 degrees or more
+                x = p0 + d0 * (((p1 - p0)[0] * d1[1] - (p1 - p0)[1] * d1[0]) / den)
+                if np.hypot(*(x - v)) <= 1.5 * hw:
+                    v = x
+            vert.append(v)
+        vert.append(lines[-1][0] + ((Q[-1] - lines[-1][0]) @ lines[-1][1]) * lines[-1][1])
+
+        def go(p, d):
+            """from p on in the direction d to where the black ends"""
+            e, x, miss = p, p, 0
+            for _ in range(int(16 * hw)):
+                x = x + 0.25 * d
+                y0, x0 = int(round(x[0])), int(round(x[1]))
+                if not (0 <= y0 < g.H and 0 <= x0 < W and raw[y0, x0]):
+                    miss += 1
+                    if miss > 4:
+                        break
+                    continue
+                e, miss = x, 0
+            return e
+        first = go(vert[0], -lines[0][1])
+        d = lines[-1][1]
+        if to == "crossing":
+            last = vert[-1] + d * max(0.0, float((mid - vert[-1]) @ d))   # its middle, straight on from here
+        else:
+            last = go(vert[-1], d)
+            y0, x0 = int(last[0]), int(last[1])
+            to = "end" if valid[max(0, y0 - 3):y0 + 4, max(0, x0 - 3):x0 + 4].all() and 3 < y0 < g.H - 4 and 3 < x0 < W - 4 else "view"
+        Q = np.vstack([first] + vert + [last])
+        X = g.xs[0] + Q[:, 1] * s
+        Y = g.ys[0] - Q[:, 0] * s
+        mm = float(np.hypot(np.diff(X), np.diff(Y)).sum())
+        if mm < 30:
+            return None
+        return {"pts": np.stack([X, Y], -1), "mm": mm, "to": to}
+
+    @staticmethod
+    def _fork(best, half, valid, M, hw):
+        """The first place along the middle line M where the line forks (row, col), or None."""
+        H, W = best.shape
+        a = np.arange(0, 2 * math.pi, 2 * math.pi / 96)
+        R = 2.6 * hw
+        ui = np.clip(np.round(M[:, 1:2] + R * np.cos(a)).astype(int), 0, W - 1)
+        vi = np.clip(np.round(M[:, 0:1] + R * np.sin(a)).astype(int), 0, H - 1)
+        ring = best[vi, ui]
+        three = (ring & ~np.roll(ring, 1, axis=1)).sum(axis=1) >= 3       # a circle around the point cuts the line three times
+        i = 0
+        while i + 2 < len(M):
+            if not three[i:i + 3].all():
+                i += 1
+                continue
+            j = i
+            while j + 1 < len(M) and three[j + 1]:
+                j += 1
+            near = np.zeros(best.shape, np.uint8)             # the middle of the crossing: most black around it
+            for q in range(i, j + 1):
+                cv2.circle(near, (int(M[q, 1]), int(M[q, 0])), int(2 * hw), 1, -1)
+            hv = np.where((near > 0) & best, half, 0)
+            ry, rx = np.nonzero(hv >= hv.max() - 0.6)
+            d = np.hypot(ry - M[i, 0], rx - M[i, 1])          # (the first one, if there are more)
+            sel = d <= d.min() + 2 * hw
+            y, x = float(ry[sel].mean()), float(rx[sel].mean())
+            # really three arms? the tip of a sharp corner is short, and another piece close by doesn't come from here
+            rr, cc = np.ogrid[0:H, 0:W]
+            D = np.hypot(rr - y, cc - x)
+            out = 5.5 * hw
+            _, lab = cv2.connectedComponents((best & (D <= out)).astype(np.uint8), connectivity=8)
+            c0 = lab[int(round(y)), int(round(x))]
+            arms = (lab == c0) & (c0 > 0) & (D > 2.8 * hw)
+            n, al = cv2.connectedComponents(arms.astype(np.uint8), connectivity=8)
+            rim = (D > out - 1.5) | (cv2.erode(valid.astype(np.uint8), np.ones((3, 3), np.uint8), borderValue=0) == 0)
+            if sum(bool((rim & (al == k)).any()) for k in range(1, n)) >= 3:
+                return np.array([y, x])
+            i = j + 1
+        return None
+
+    @staticmethod
+    def _fit(q):
+        """Straight line through points: (a point on it, direction from the first to the last)"""
+        n = len(q)
+        if n > 8:
+            q = q[n // 6:n - n // 6]                                     # (round towards the corners)
+        o = q.mean(axis=0)
+        d = np.linalg.svd(q - o)[2][0] if n > 2 else q[-1] - q[0]
+        d = d / max(1e-6, float(np.hypot(*d)))
+        return o, d if d @ (q[-1] - q[0]) >= 0 else -d
+
+    @staticmethod
+    def _far_from(core, W, i, d):
+        """the lowest point of the core within d pixels of i"""
+        r, c = divmod(i, W)
+        rows, cols = np.nonzero(core)
+        m = np.hypot(rows - r, cols - c) <= d
+        j = int(np.argmax(rows[m]))
+        return int(rows[m][j]) * W + int(cols[m][j])
+
+    @staticmethod
+    def _walk(core, half, W, start, hw):
+        """Way along the middle of the core from start to its farthest point, as pixel numbers."""
+        flat = np.pad(core, 1).ravel().tolist()
+        dear = np.pad(1.0 + 3.0 * np.clip(1 - half / hw, 0, 1), 1).ravel().tolist()        # off the middle: a detour
+        w2 = W + 2
+        i0 = (start // W + 1) * w2 + start % W + 1
+        cost, came, long_, hq = {i0: 0.0}, {i0: -1}, {i0: 0.0}, [(0.0, i0)]
+        steps = [(d, 1.0) for d in (-w2, w2, -1, 1)] + [(d, 1.4142) for d in (-w2 - 1, -w2 + 1, w2 - 1, w2 + 1)]
+        while hq:
+            q, i = heapq.heappop(hq)
+            if q > cost[i]:
+                continue
+            for d, n in steps:
+                j = i + d
+                if flat[j]:
+                    c = q + n * dear[j]
+                    if c < cost.get(j, 1e9):
+                        cost[j], came[j], long_[j] = c, i, long_[i] + n
+                        heapq.heappush(hq, (c, j))
+        last, path = max(long_, key=long_.get), []
+        while last >= 0:
+            path.append((last // w2 - 1) * W + last % w2 - 1)
+            last = came[last]
+        return path[::-1]
+
+    RULER_TO = {"crossing": "to the crossing", "end": "to its end", "view": "in view"}
+
+    def _draw_ruler(self, img, r, P, text=True):
+        """The measured line with a mark every 5 cm (numbers every 10 cm) and its length."""
+        pts, font = r["pts"], cv2.FONT_HERSHEY_SIMPLEX
+        px = [P(x, y) for x, y in pts]
+        px = [p for p in px if p]
+        if len(px) < 2:
+            return
+        white, dark = (255, 255, 255), (30, 20, 20)
+        z = 1.0 if img.shape[1] >= 500 else 0.68                          # the map is a small picture
+        pens = ((dark, 5), (white, 2)) if z == 1 else ((dark, 3), (white, 1))
+        for col, t in pens:
+            cv2.polylines(img, [np.array(px, np.int32)], False, col, t, cv2.LINE_AA)
+        if not text:
+            return
+        L = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
+
+        def at(mm):
+            return np.array([np.interp(mm, L, pts[:, 0]), np.interp(mm, L, pts[:, 1])])
+
+        def put(t, x, y, size):
+            (tw, th), _ = cv2.getTextSize(t, font, size, 1)
+            q = 5 if size > 0.45 else 3
+            x, y = int(np.clip(x, q, max(q, img.shape[1] - tw - q))), int(np.clip(y + th // 2, th + q, img.shape[0] - q - 1))
+            cv2.rectangle(img, (x - q, y - th - q), (x + tw + q, y + q), dark, -1)
+            cv2.putText(img, t, (x, y), font, size, white, 1, cv2.LINE_AA)
+        for mm in [0.0] + list(np.arange(50, r["mm"] - 8, 50)) + [r["mm"]]:
+            a, b = at(max(0, mm - 6)), at(min(r["mm"], mm + 6))
+            d = (b - a) / max(1e-6, float(np.hypot(*(b - a))))
+            o, big = at(mm), mm in (0.0, r["mm"]) or mm % 100 == 0
+            q = np.array([d[1], -d[0]]) * (18 if big else 13)
+            e, f = P(*(o - q)), P(*(o + q))
+            if not e or not f:
+                continue
+            for col, t in pens:
+                cv2.line(img, e, f, col, t, cv2.LINE_AA)
+            if big and mm not in (0.0, r["mm"]) and r["mm"] - mm > 25:
+                m = max(e, f)
+                put(f"{mm / 10:.0f}", m[0] + 7, m[1], 0.45 * z)
+        # the length, beside the middle of the line, inside the picture
+        t = f"{r['mm'] / 10:.1f} cm {self.RULER_TO[r['to']]}"
+        tw = cv2.getTextSize(t, font, 0.6 * z, 1)[0][0]
+        o = P(*(at(r["mm"] * 0.5 if r["mm"] < 100 else round(r["mm"] * 0.5 / 100 - 0.25) * 100 + 25)))
+        if not o:
+            o = px[len(px) // 2]
+        off = int(48 * z)
+        put(t, o[0] + off if o[0] + off + tw < img.shape[1] - 6 or o[0] - off - tw < 0 else o[0] - off - tw, max(o[1], 40), 0.6 * z)
+
     def render(self, info=None, scale=3):
         """The bird's-eye map with what was found, for the page."""
         if self.last is None or self.geo is None:
@@ -1365,6 +1867,10 @@ class LineVision:
         img[~g.valid] = (img[~g.valid] * 0.25).astype(np.uint8) + np.uint8(30)
         if black is not None:
             img[black] = (img[black] * 0.4 + np.array([120, 40, 160]) * 0.6).astype(np.uint8)
+        if (info or {}).get("colours") and self.colours is not None:     # Calibration page: what counts as green and red
+            for m, col in zip(self.colours, ((60, 255, 60), (40, 40, 255))):
+                if m.shape == img.shape[:2]:
+                    img[m] = (img[m] * 0.25 + np.array(col) * 0.75).astype(np.uint8)
         img = cv2.resize(img, (g.W * scale, g.H * scale), interpolation=cv2.INTER_NEAREST)
 
         def P(x, y):
@@ -1420,6 +1926,8 @@ class LineVision:
                 t = "WALL" if ob["kind"] == "wall" else "NOT ON LINE"
                 cv2.putText(img, f"{t} {ob['d']:.0f}mm: ignored ({ob.get('why', '')})", (6, img.shape[0] - 10), font, 0.45,
                             (200, 200, 200), 1, cv2.LINE_AA)
+        if info.get("ruler"):
+            self._draw_ruler(img, info["ruler"], lambda x, y: P(x, y) if g.ys[-1] <= y <= g.ys[0] + g.s else None, text=scale > 2)
         hud = info.get("hud")
         if hud:
             cv2.rectangle(img, (0, 0), (img.shape[1], 18), (20, 20, 20), -1)
@@ -1461,3 +1969,5 @@ class LineVision:
             p = P(*tgt)
             if p:
                 cv2.circle(img, p, 8, (255, 60, 255), -1)
+        if (info or {}).get("ruler"):
+            self._draw_ruler(img, info["ruler"], P, text=info.get("ruler_text", True))

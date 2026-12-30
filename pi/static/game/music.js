@@ -82,7 +82,7 @@ function draw() {
   $("#mpSub").textContent = n ? (n.paused ? "paused" : here ? "playing here" : "playing on the robot") + (n.kind === "file" && n.bpm ? `, ${Math.round(n.bpm)} beats a minute` : "") : !here && R && !R.ok ? "The robot's speaker isn't ready" : "Pick a song below";
   $("#mpLen").textContent = fmt(n ? n.len : 0); document.querySelectorAll("#mpOut .chip").forEach(b => b.classList.toggle("sel", b.dataset.o === out)); document.querySelectorAll(".mplist [data-id]").forEach(b => b.classList.toggle("now", !!n && b.dataset.id === n.kind + ":" + n.id));
   for (const [id, k] of [["#mpLoop", "loop"], ["#mpShuf", "shuffle"], ["#mpLeds", "leds"]]) $(id).classList.toggle("on", flag(k)); for (const [id, k] of [["#spEvents", "events"], ["#spQuiet", "quiet_run"], ["#spHello", "hello"]]) { $(id).classList.toggle("on", flag(k)); $(id).textContent = flag(k) ? "on" : "off"; }
-  if (document.activeElement !== V || !V.matches(":active")) { V.value = here ? vol : R?.volume ?? 40; V.style.setProperty("--p", V.value + "%"); $("#mpVolTxt").textContent = V.value + "%"; } tick();
+  if (document.activeElement !== V || !V.matches(":active")) { V.value = here ? vol : R?.volume ?? 40; V.style.setProperty("--p", V.value + "%"); $("#mpVolTxt").textContent = V.value + "%"; } syDraw(); tick();
 }
 function tick() { const n = now(); if (dragging) return; $("#mpPos").textContent = fmt(n ? n.pos : 0); const s = $("#mpSeek"); s.value = n && n.len ? n.pos / n.len * 1000 : 0; s.style.setProperty("--p", s.value / 10 + "%"); s.disabled = !n; }
 V.addEventListener("input", () => V.style.setProperty("--p", V.value + "%")); setInterval(() => { if (tab === "music") tick(); }, 250);
@@ -97,10 +97,35 @@ window.onRobotAudio = m => {
 };
 $("#spTest").onclick = () => rop("audio_sound", { name: "Test" }); $("#spLook").onclick = async () => { const r = await op("audio_info", {}, true); toast(r.ok ? "Sound driver found: " + r.data : r.data, r.ok ? "" : "e"); };
 
+/* the sync test: the speaker says "tock", the buzzer of the robot "tick" and the LEDs flash, all on the same beat. The slider moves the face and the LEDs until you hear one sound */
+const SY = $("#sySl"); let syT = 0, syOn = false;
+const syText = v => { v = +v; $("#syTxt").textContent = v ? `${Math.abs(v)} ms ${v > 0 ? "later" : "earlier"}` : "0 ms"; SY.style.setProperty("--p", (v + 250) / 5 + "%"); };
+const sySet = (v, live) => { v = Math.max(-250, Math.min(250, v)); SY.value = v; syText(v); if (R) R.sync = v; return setCfg({ sync: v }, live); };
+SY.oninput = () => { syText(SY.value); if (performance.now() - syT > 90) { syT = performance.now(); setCfg({ sync: +SY.value }, true); } }; SY.onchange = () => sySet(+SY.value); $("#syEarly").onclick = () => sySet(+SY.value - 10); $("#syLate").onclick = () => sySet(+SY.value + 10);
+$("#syTest").onclick = () => { if (!syOn) { hereStop(); draw(); } rop("audio_test", { on: !syOn }); };
+function syDraw() {
+  syOn = R?.now?.kind === "test"; if (!SY.matches(":active")) { SY.value = R?.sync || 0; syText(SY.value); } $("#syTest").textContent = syOn ? "Stop the test" : "Sync test"; $("#syTest").classList.toggle("go", syOn);
+  $("#syHint").textContent = syOn ? "Two sounds? If the high one (buzzer) is first, tap Later. If the low one (speaker) is first, tap Earlier. When you hear one single tick, it's right." : "LEDs not on the beat? Start the test: speaker, buzzer and LEDs should come at the same moment.";
+}
+
 /* ---- your own songs ---- */
 const said = (t, e) => { $("#mpUp").textContent = t; $("#mpUp").style.color = e ? "var(--red)" : ""; };
-$("#mpAdd").onclick = () => $("#mpFile").click();
-$("#mpFile").onchange = async e => { const L = [...e.target.files]; e.target.value = ""; $("#mpAdd").disabled = true; let good = 0; for (const f of L) { const say = said; try { await add(f, L.length > 1 ? ` (${L.indexOf(f) + 1} of ${L.length})` : ""); good++; } catch (x) { say(`${f.name}: ${x.message || "this file can't be used"}`, true); await new Promise(r => setTimeout(r, 2500)); } } $("#mpAdd").disabled = false; if (good) said(good > 1 ? `${good} songs are on the Pi. Tap Edit to change a name.` : "The song is on the Pi. Tap Edit to change its name."); };
+$("#mpAdd").onclick = () => $("#mpFile").click(); $("#mpAddVid").onclick = () => $("#mpVidFile").click();
+$("#mpFile").onchange = e => bring(e.target, add); $("#mpVidFile").onchange = e => bring(e.target, soundOf);
+async function bring(input, one) {
+  const L = [...input.files], lock = on => { $("#mpAdd").disabled = $("#mpAddVid").disabled = on; }; input.value = ""; if (!L.length) return; lock(true); let good = 0;
+  for (const f of L) { try { await one(f, L.length > 1 ? ` (${L.indexOf(f) + 1} of ${L.length})` : ""); good++; } catch (x) { said(`${f.name}: ${x.message || "this file can't be used"}`, true); await new Promise(r => setTimeout(r, 2500)); } }
+  lock(false); if (good) said(good > 1 ? `${good} songs are on the Pi. Tap Edit to change a name.` : "The song is on the Pi. Tap Edit to change its name.");
+}
+/* a video: only its sound becomes a song, prepared like every other song; the picture stays on this device */
+async function soundOf(f, of) {
+  if (f.size > 600e6) throw Error("bigger than 600 MB, make it shorter or smaller first"); said(`Looking at ${f.name}${of}…`); if (await lasts(f) > 900) throw Error("longer than 15 minutes");
+  try { return await add(f, of, t => said(t.replace(/^Reading/, "Taking the sound out of").replace(/^Preparing/, "Preparing the sound of"))); } catch (e) { throw /can't read that format/.test(e.message) ? Error("it has no sound, or this device can't read it. MP4 works best") : e; }
+}
+const lasts = f => new Promise(ok => {      // seconds, before the whole file is read into memory; 0 = this device can't tell
+  const v = document.createElement("video"), u = URL.createObjectURL(f), end = s => { clearTimeout(x); v.onloadedmetadata = v.onerror = null; v.removeAttribute("src"); v.load(); URL.revokeObjectURL(u); ok(isFinite(s) ? s : 0); }, x = setTimeout(end, 8000, 0);
+  v.preload = "metadata"; v.onloadedmetadata = () => end(v.duration); v.onerror = () => end(0); v.src = u;
+});
 async function add(f, of, say = said) {
   say(`Reading ${f.name}${of}…`); soundOut(); let b; try { b = await audio.decodeAudioData(await f.arrayBuffer()); } catch (e) { throw Error("this device can't read that format"); }
   if (b.duration > 900) throw Error("longer than 15 minutes"); if (b.duration < 1.2) throw Error("too short");

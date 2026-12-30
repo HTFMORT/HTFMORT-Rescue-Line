@@ -5,6 +5,7 @@
 #include "leds.h"
 #include "motors.h"
 #include "power.h"
+#include "guard.h"
 #include "servos.h"
 #include "show.h"
 #include <vector>
@@ -61,7 +62,10 @@ bool onBuck() { return true; }
 bool motorPowered() { return armed; }
 bool servoPowered() { return armed; }
 }
-namespace Servos { static int a[16] = {103, -1, -1, 35, 130, -1, -1, 83}; bool present() { return true; } bool setAngle(uint8_t c, float d) { a[c] = d; return true; } int angle(uint8_t c) { return a[c]; } void relaxAll() {} }
+namespace Servos { static int a[16] = {-1, 103, -1, 35, 130, -1, -1, 83}; bool present() { return true; } bool setAngle(uint8_t c, float d) { a[c] = d; return true; } int angle(uint8_t c) { return a[c]; } bool relaxAll() { return true; } }
+// which servo is on which channel (servomap.h): shoulder, claw L, claw R, camera; simChSt 0 = the EEPROM could not be read
+int simCh[4] = {1, 7, 4, 3}, simChSt = 2;
+namespace ServoMap { uint8_t ch(uint8_t i) { return simCh[i & 3]; } int state() { return simChSt; } }
 namespace Show {
 static bool party = false; static Mood md = DISCO; static bool spin = false; static uint8_t done = 0, tot = 0;
 static const char *N[] = {"Chill","Disco","Rave","Fire","Ocean","Love","Rainbow","Police","Mix"};
@@ -74,3 +78,7 @@ static int sg = -1, js = 0; static const char *SN[] = {"Jingle Bells","Tetris","
 uint8_t songCount() { return 4; } const char *songName(int i) { return i < 0 ? "auto" : SN[i % 4]; } int song() { return sg; } void setSong(int i) { sg = i; } void nextSong() { sg = sg >= 3 ? -1 : sg + 1; } const char *nowPlaying() { return party ? "Tetris" : ""; } void setJackpotSong(int i) { js = i; } int jackpotSong() { return js; }
 void click() {} void tick() {} void reelStop() {} void lose() {}
 }
+// servo protection: simGuard 0 = watching, 1 = servos relaxed, 2 = servo power cut
+int simGuard = 0, simGuardMa = 3420, simGuardN = 0; bool simBlind = false;
+namespace Guard { bool tripped() { return simGuard > 0; } bool powerCut() { return simGuard == 2; } bool blind() { return simBlind; } void reset() { simGuard = 0; } uint32_t trips() { return simGuardN; }
+int tripMa() { return simGuardMa; } int tripLimit() { return simGuard == 2 ? 500 : 2500; } int tripAngle(uint8_t c) { return Servos::angle(c); } }

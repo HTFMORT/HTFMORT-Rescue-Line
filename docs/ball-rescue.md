@@ -4,7 +4,9 @@
 
 ## Finding a ball
 
-Two methods look at every picture:
+**BallNet** is a small network we trained ourselves for silver and black balls (354,000 numbers, 1.4 MB, runs on the Pi with OpenCV). On 215 recorded pictures it found 92 % of the balls with 7 false ones; the older way found 47 % with 229. Those pictures come from another robot's camera, and it hasn't run on our robot yet. How it was trained: [notes](notes/ball-network.md).
+
+The older way still works and can be chosen on the page:
 
 - **Shape:** circles in the colour picture that have a real outline.
 - **Depth:** bumps that stick out of the floor.

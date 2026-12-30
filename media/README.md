@@ -6,6 +6,8 @@ More on [TikTok](https://www.tiktok.com/@htfmort.robot) and [Instagram](https://
 
 Sound effects only, no music.
 
+The films and moving pictures were made before December 27, 2026: the 3D robot in them still has the older camera mount, and white claws in some scenes. The still pictures show the robot of December 30.
+
 <table>
   <tr>
     <td width="33%"><video src="https://github.com/user-attachments/assets/d7da7a49-872b-459d-8dc4-ece43bd05e3e" controls></video></td>
@@ -40,6 +42,10 @@ The two long films are too big for a player here. The links download them:
 |---|---|---|
 | <img src="images/photo_robot.jpg" alt="The robot on the desk"> | <img src="images/photo_lights.jpg" alt="The robot in the dark"> | <img src="images/cover.jpg" alt="Half 3D, half real"> |
 | On the desk, December 12, 2026 | Lights | Half 3D, half real |
+
+<img src="images/photo_arm_camera.jpg" alt="Arm v15 with blue claws and camera mount v15" width="100%">
+
+The new arm and the new camera mount, December 30, 2026.
 
 ## Building it
 
