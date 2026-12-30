@@ -23,7 +23,7 @@
 | Zeee 3S LiPo, 11.1 V, 8000 mAh, T plug | 1 | Use a balance charger, never leave it alone while charging |
 | Adjustable step-down converter, 5.2 V | 1 | Pi, shield and LED strip. The one on the robot is rated 200 W, 15 A |
 | Adjustable step-down converter, 6 V | 1 | Only for the servos |
-| Power rail with M4 screws, 112 mm | 1 | 12 V distribution |
+| Power rail with M4 screws, 112 mm | 1 | GND  distribution |
 | Perfboard 20 x 80 mm with screw terminals | 1 | Distribution of the smaller voltages |
 | Main switch, arm switch, 2 push buttons | 1 each | In the control panel |
 
