@@ -100,7 +100,7 @@ DEFAULTS.update({
     "corners": True,          # sharp corners (no green): drive up to the corner, then turn there with the gyro
     "corner_deg": 55,         # bends sharper than this are corners; gentler ones are steered round
     "bend_deg": 36,           # ... but a clear bend between two straight pieces is turned like a corner from here on (octagon)
-    "line_map": True,         # drive along the line as a map: at every bend up to its point, then turn as much as the line does
+    "line_map": False,        # (drove badly on the real robot on Dec 30, the simulator turned too exactly) drive along the line as a map: at every bend up to its point, then turn as much as the line does
     "map_turn_deg": 24,       # ... on the spot from this angle on, less is steered
     "path_mem": True,         # remember the line through the ~19 cm the camera can't see and steer along it there
     "own_way": True,          # line lost: don't take the line it came along, go back to where it left it and look there

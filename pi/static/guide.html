@@ -206,7 +206,7 @@ body.robot{padding-bottom:110px}
         <div id="drvCtl"></div>
         <div class="row" style="margin-top:14px"><button id="drvReset">Back to defaults</button></div>
         <p id="simVals"></p>
-        <p style="font-size:14px;color:var(--mut)">Line map hasn't driven on the real robot yet. With it off you have the way of driving that got the octagon with the 90° corner right 3 of 3 times on December 30.</p>
+        <p style="font-size:14px;color:var(--mut)">Leave Line map off on the robot. On December 30 it drove badly there: the real robot moves 2 to 4 cm sideways in every turn on the spot, and the map didn't know that. With it off, the octagon with the 90° corner was right 3 of 3 times the night before, and the runs that evening went well.</p>
       </div>
     </div>
   </div>
@@ -593,7 +593,7 @@ body.robot{padding-bottom:110px}
         <li><b>Driven distance</b>Calibrate page: drive exactly 1 m and save.</li>
         <li><b>Ramp tilt</b>Lift the nose: the tilt must go up. If it goes down press the sign button; if it hardly moves switch pit / rol.</li>
         <li><b>Turn after crossing to 0</b>Then let Learn turn point find the rest.</li>
-        <li><b>Line map</b>Octagon, half square and zigzag, with a hand near STOP. If it goes wrong: Line, Seeing, Line map off, and run the same course again.</li>
+        <li><b>Line map</b>Must be off (Line, Seeing). It drove badly on the real robot on December 30.</li>
         <li><b>Steering</b>Slowly, on curves: Steering, Steering damping. Look ahead only counts with Line map off.</li>
         <li><b>Crossings, gaps, ramps, obstacles</b>One tile at a time.</li>
         <li><b>Speed</b>Up in steps of 5, repeating the last three steps each time.</li>
@@ -925,7 +925,7 @@ $("#keys").addEventListener("click", e => {
 $("#scn").addEventListener("click", e => {const b = e.target.closest("[data-scn]"); if (b) {scnNow = +b.dataset.scn; drawMapv()}});
 
 // ---------- steering playground
-const DEF = {speed: 40, kp: 1.3, kd: 0.06, pivot: 55, ppct: 35, corners: true, corner_deg: 55, map: true, mem: true};
+const DEF = {speed: 40, kp: 1.3, kd: 0.06, pivot: 55, ppct: 35, corners: true, corner_deg: 55, map: false, mem: true};
 const P = Object.assign({}, DEF, store.get("htf_drv") || {});
 const cv = $("#simc"), cx = cv.getContext("2d");
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -1376,7 +1376,7 @@ $("#steps").innerHTML = STEPS.map(([t, p, k]) => `<div>${stepSvg(k)}<b>${t}</b><
 // ---------- all settings
 const REF = [
  ["Switches (Line, Seeing)", "On or off, saved at once.", [
-  ["line_map", "Line map", true, null, null, null, "One way of driving for every bend: it keeps the bends as points on the floor, drives up to each one and turns there as much as the line does (from 24° on the spot, less is steered). It doesn't have to decide any more whether a bend is a corner or a zigzag, which went wrong about 1 time in 15. Since December 30, not driven on the real robot yet. Off = the way of driving that passed the octagon that night.", "it cuts corners, bends or half squares", "it stops at every bend and that takes too long, or it goes wrong on the real robot"],
+  ["line_map", "Line map", false, null, null, null, "One way of driving for every bend: it keeps the bends as points on the floor, drives up to each one and turns there as much as the line does (from 24° on the spot, less is steered). It doesn't have to decide any more whether a bend is a corner or a zigzag, which went wrong about 1 time in 15. Leave it off: on December 30 it drove badly on the real robot, because the robot moves 2 to 4 cm sideways in every turn on the spot and the map didn't know that. Off = the way of driving that works.", "", "it is on"],
   ["path_mem", "Remember line", true, null, null, null, "The camera sees nothing of the last 15 cm in front of the turning centre. This keeps the line there in memory. Finding back to the line after losing it needs it too.", "always", ""],
   ["corners", "Corners", true, null, null, null, "Sharp corners without a green square: drives up to the corner and turns there with the gyro. Only counts with Line map off, or where the map has nothing.", "it cuts corners with Line map off", ""],
   ["cross_learn", "Learn turn point", true, null, null, null, "After a 90° turn it looks where the new line is and corrects Turn after crossing, 10 mm at most each time.", "", "Turn after crossing keeps running away"],
@@ -1472,18 +1472,18 @@ $("#qClear").addEventListener("click", () => {$("#q").value = ""; filter()});
 // ---------- symptoms
 const SYM = [
   ["Wobbles left and right on a straight line", [["steer_kp", -1, "less steering"], ["steer_kd", 1, "more damping"], ["look_mm", 1, "aim further ahead (only with Line map off)"]]],
-  ["Cuts corners, bends or half squares", [["line_map", "on", "it drives up to every bend and turns there"], ["cross_offset_mm", 1, "it turns too early at the bends"], ["look_mm", -1, "aim closer (only with Line map off)"]]],
+  ["Cuts corners, bends or half squares", [["cross_offset_mm", 1, "it turns too early at the bends"], ["look_mm", -1, "aim closer (only with Line map off)"]]],
   ["Leaves the line on the outside of curves", [["steer_kp", 1, "react sooner"], ["speed", -1, "slower"], ["cross_offset_mm", -1, "it turns too late at the bends"]]],
   ["Too slow in zigzags", [["line_map", "off", "then it steers through zigzags, but cuts them more"], ["speed", 1, "faster on the straight pieces"]]],
   ["Drives straight on beside the line", [["move_min", -1, "0 with a charged battery: too much least power swallows the steering"], ["steer_kp", 1, "react more"]]],
-  ["Loses the line in the octagon or right behind it", [["line_map", "on", "one way of driving for every bend (try it, not proven yet)"], ["path_mem", "on", "it must remember the line in front of itself"], ["black_ratio", 0, "print or seams violet on the map? Calibrate black again"]]],
+  ["Loses the line in the octagon or right behind it", [["line_map", "off", "on, it drove badly on the real robot"], ["path_mem", "on", "it must remember the line in front of itself"], ["black_ratio", 0, "print or seams violet on the map? Calibrate black again"]]],
   ["Follows another line, letters or print", [["black_ratio", -1, "grey print must not turn violet: Calibrate black"], ["path_mem", "on", "it needs the memory to know its own line"]]],
   ["Drives back the way it came", [["path_mem", "on", "without it there is no memory of the way it came"], ["enc_mm", 0, "measure 1 m on the Calibrate page"]]],
   ["Lengths or distances are wrong", [["cam_h_mm", 0, "lay a ruler on the line, then Calibrate on a straight line"], ["enc_mm", 0, "drive exactly 1 m and save"], ["cam_y_mm", 0, "must fit where the camera sits: 83 since December 29"]]],
   ["Turns too early at green squares", [["cross_offset_mm", 1, "turn later (Learn turn point does it by itself, slowly)"], ["cam_y_mm", 0, "must fit where the camera sits: 83 since December 29"], ["enc_mm", 0, "measure 1 m on the Calibrate page"]]],
   ["Turns too late at green squares", [["cross_offset_mm", -1, "turn sooner: set it to 0 and let it learn again"], ["enc_mm", 0, "measure 1 m on the Calibrate page"]]],
   ["Overshoots sharp corners", [["turn_pct", -1, "less power in the turn"], ["pivot_deg", -1, "spin sooner (Line map off)"], ["speed", -1, "slower"]]],
-  ["Misses sharp 90° corners (no green square)", [["line_map", "on", "no decision about the kind of bend needed"], ["corner_deg", -1, "with Line map off: more bends count as corners"], ["corners", "on", "with Line map off"]]],
+  ["Misses sharp 90° corners (no green square)", [["corner_deg", -1, "with Line map off: more bends count as corners"], ["corners", "on", "with Line map off"]]],
   ["Grey circle at a plain corner (it takes it for a crossing)", [["black_ratio", -1, "tile seams must not turn violet on the map: Calibrate black"]]],
   ["90° turns go too far", [["turn_pct", -1, "less power"]]],
   ["A turn stops before it finishes", [["turn_min_pct", 1, "more power at the end, and charge the battery"]]],
@@ -1513,7 +1513,7 @@ $("#symList").addEventListener("click", e => {const b = e.target.closest("[data-
 
 // ---------- what's new
 const NEWS = [
-  ["Line map", "#steering", 0, "One way of driving for every bend: up to its point, then turn as much as the line does. Switch: Line, Seeing. Slower in zigzags."],
+  ["Line map", "#steering", 0, "One way of driving for every bend: up to its point, then turn as much as the line does. Tried on the real robot on December 30: it drove badly. Leave it off (Line, Seeing)."],
   ["Remember line", "#steering", 1, "It keeps the line through the last 15 cm the camera can't see and steers along it there."],
   ["Another part of the course is refused", "#lost", 1, "While it looks for a lost line, a piece that begins too far ahead isn't taken. Octagon with the 90° corner behind it: right 3 of 3 times on December 30."],
   ["It knows the way it came", "#lost", 0, "After losing the line, or being turned round, it goes back to where it was and on in the right direction."],

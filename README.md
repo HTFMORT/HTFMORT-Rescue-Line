@@ -138,7 +138,7 @@ Then open <http://localhost:8080>.
 | Picking up a ball | Works on the robot |
 | Green squares and dead ends | Work on the robot |
 | Octagon with the corner behind it | Works on the robot, 3 of 3 runs on December 30 |
-| Half squares and zigzags, one way of driving for every bend ("Line map") | Simulator only. A switch brings back the version that passed the octagon |
+| Half squares and zigzags, one way of driving for every bend ("Line map") | Tried on the robot on Dec 30: drove badly, because the robot moves 2 to 4 cm sideways in every turn on the spot. Off by default |
 | Obstacles | Work in the simulator, not proven on the robot |
 | Ramps | The tracks still slip at the start of the climb |
 | Evacuation zone | First version, simulator only |

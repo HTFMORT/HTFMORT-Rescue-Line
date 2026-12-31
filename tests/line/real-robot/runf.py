@@ -84,6 +84,13 @@ if case == "real":
             h = w * float(os.environ.get('EHALF', 0.115))                                  # turning: the tracks run at least as fast as the turn needs
             if os.environ.get('ENCGRIP') and not (stk and v == 0): tl, tr_ = v + h, v - h      # tracks that grip: exactly as fast as the robot moves and turns
             if l * r < 0: tl, tr_ = h, -h
+            # PIV=35,-30: turning on the spot the real robot moves round a point 35 mm to the turn side and 30 mm behind the middle
+            # (28 turns of Dec 30 measured with the camera, creep.py); the left track runs 108 mm per rad to the right, 55 to the left
+            pv = os.environ.get('PIV')
+            if pv and l * r < 0:
+                qx, qy = (float(q) / 1000 for q in pv.split(','))
+                tl += abs(w) * .027; tr_ += abs(w) * .027; fw, rt = abs(w) * qx, -w * qy
+                self.x += (-math.sin(self.yaw) * fw + math.cos(self.yaw) * rt) * dt; self.y += (math.cos(self.yaw) * fw + math.sin(self.yaw) * rt) * dt
             E = getattr(self, 'encmm', [0.0, 0.0]); self.encmm = [E[0] + tl * dt * 1000, E[1] + tr_ * dt * 1000]
             v *= float(os.environ.get('ESLIP', 1))
             sa = os.environ.get('SLIPAT')                   # SLIPAT=500,300,0.4: 500 mm after the start the tracks slip for 300 mm, only 40 % arrives

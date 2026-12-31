@@ -318,7 +318,9 @@ Real runs of Dec 29, 23:53 (78 s) and 23:55 (104 s), battery 11.3 V, speed 15. C
 
 **His question:** why 45 degrees at the octagon and 90 at a corner, and is there something better than "corner or zigzag"? The octagon bends really are 45 degrees. The weak point was the decision itself: every bend had to be sorted into "corner: stop and turn" or "zigzag: steer through", and about 1 time in 15 it sorted wrong.
 
-**Now (`line_map`, on by default):** the robot keeps the line as a map of bend points on the floor (`self.way`, from the camera, the way driven and the gyro). It drives along the piece it is on up to its bend point and turns there as much as the line does (from `map_turn_deg` 24 degrees on the spot, less is steered). No decision about the kind of bend is needed.
+**(Tried on the real robot on Dec 30, 21:03: it drove badly and is off by default since Dec 31, see the last section.)**
+
+**What it does (`line_map`):** the robot keeps the line as a map of bend points on the floor (`self.way`, from the camera, the way driven and the gyro). It drives along the piece it is on up to its bend point and turns there as much as the line does (from `map_turn_deg` 24 degrees on the spot, less is steered). No decision about the kind of bend is needed.
 - A bend is kept as it was measured when more of it was in view. At the right edge of the picture a bend looks much flatter than it is (the camera sits left).
 - After a turn, if the next piece isn't in view: 55 mm back, then a look right and left from the bend.
 - A line straight ahead behind a known bend is not taken (half square: the line goes on behind it).
@@ -369,3 +371,30 @@ Real runs of Dec 29, 23:53 (78 s) and 23:55 (104 s), battery 11.3 V, speed 15. C
 
 **Found while drawing it, not changed in the program**
 - Going round an obstacle, the last turn back onto the line can touch it: `_way_round` leaves 140 mm behind the block, but the robot's back corner reaches 161 mm (97 mm to the side, 129 mm back). About 2 cm too little for a block as deep as wide. Calculated from the CAD sizes, not seen on the robot. The "Obstacle: past" slider ends at 600 and can't fix it. Idea: 40 mm more room in `_way_round`. Mohamed decides.
+
+## Update 2026-12-31: Line map failed on the real robot, why
+
+**Mohamed:** with Line map on almost everything went wrong, with it off it "worked perfectly fine". 14 runs of Dec 30, 21:03 to 22:52: 5 with Line map on, 9 with it off.
+
+**What went wrong:** the same zigzag 3 of 3 times. After two quick turns the map lay 45 to 70 mm beside the real line. It joined the two with a bend that doesn't exist, turned about 65 degrees left on the spot and looked at the carpet. From there it also missed the green square.
+
+**Why:** the real robot doesn't stay in place when it turns on the spot. Measured with the camera, floor picture before and after each turn laid on top of each other (`creep.py`, 28 turns of 24 to 58 degrees):
+
+| Turn | Moved to the turn side | Moved ahead | Left track, mm per radian |
+|---|---|---|---|
+| right, 42 degrees on average (21 turns) | 41 mm | 15 mm | 108 |
+| left, 46 degrees on average (7 turns) | 21 mm | 17 mm | 55 |
+
+So it turns round a point 30 to 40 mm to the turn side and 15 to 45 mm behind the middle (the second part may also be a camera position that is a bit off). The map took these turns as "exactly on the spot". The old way of driving isn't hurt, because it looks for the line again after every turn.
+
+**Why the simulator didn't show it:** it turned exactly on the spot. New in `runf.py`: `PIV=35,-30`. With it Line map gets worse there too (zigzag 90 mm beside the line instead of 20 to 40). It isn't exact yet: with `PIV` the old way of driving also fails sometimes at `f_octa90b`, which the real robot passed 3 of 3 times.
+
+**Not the cause:** Turn after crossing (30, 0, -5, 35, 35 in the bad runs). It moves around a lot by itself: 35 down to 5 the same evening.
+
+**Changed:** `line_map` is off by default. The switch stays on the page. The settings guide says leave it off. Checked in the simulator: 10 of 10 runs finish. The way of driving itself wasn't touched.
+
+**Rule from now on:** a new way of driving stays off by default until it was right on the real robot, and line tests are run with `PIV=35,-30` too.
+
+**Open**
+- If Line map is ever tried again: take the measured movement into the map, and move the map onto the line instead of inventing a bend when both run side by side.
+- 1 m by hand with Drive > Encoders (`enc_mm` learned 0.08827 that evening, calculated 0.0859).
