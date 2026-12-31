@@ -398,3 +398,42 @@ So it turns round a point 30 to 40 mm to the turn side and 15 to 45 mm behind th
 **Open**
 - If Line map is ever tried again: take the measured movement into the map, and move the map onto the line instead of inventing a bend when both run side by side.
 - 1 m by hand with Drive > Encoders (`enc_mm` learned 0.08827 that evening, calculated 0.0859).
+
+## Update 2026-12-31 (evening): the normal way of driving made more reliable
+
+**Mohamed asked:** is there a better algorithm than the one we have, and can the faults that could happen be corrected from the runs so far? Answer: the present way (Line map off) is the right one, because it looks for the line again after every bend. It is improved step by step. All runs in `rl4` to `rl7` were searched for faults and near misses (`nearmiss.py`).
+
+**Found on the real robot and fixed** (`line.py`, `linevision.py`)
+
+| Fault | Seen | Fix |
+|---|---|---|
+| Way driven too short, up to 20 % | The correction factor of the encoder crept from 1.02 to 0.80 in one evening. The same piece of the mat still gave 5602 to 6019 counts. The floor pictures see too little way under the LED light | The factor stays within 0.97 and 1.03. This is probably also why Turn after crossing moved around so much |
+| Way corrected twice after a turn | 26 to 53 mm back, about 10 times. The tracks need 0.2 to 0.5 s until they roll, the encoder and the floor picture both took that off | The way stands until the encoder counts, and the floor picture leaves such small differences to the encoder |
+| Green speck on the carpet taken for a square | Run 21:05, 31.8 s, turned left off the mat | A square counts only if it touches the robot's line or lies within 100 mm of it |
+| Half square taken for a corner | Run 21:55, 20.0 s, turned at the wrong place and missed two green squares behind it | While driving up to a corner it checks again: line bends back right behind it, or green squares there, then it isn't a corner |
+| Last corner of the octagon: took the dashed line | Run 22:31, 74.8 s, and two runs of Dec 29 | Right after a planned 45 degree bend (200 mm) the line has to come in from the turning side. In 10 real passes it lay 58 to 79 mm out on that side, the dashed line at -18 and -20 mm |
+
+**Checked on the recordings:** replayed, the new version decides right at the 5 places. No real green square is left out in 21 runs, and of about 80 recorded corners only the wrong one is seen as a half square.
+
+**Simulator** (35 fields, robot that slides sideways, late tracks, M1 encoder only; `results-2026-12-31`)
+
+| Field | Before | Now |
+|---|---|---|
+| Octagon beside the dashed line (`f_octa90b`) | line missed in 4 of 15 runs | 28 of 28 clean |
+| Two half squares (`f_half`) | 9 of 10 finish, lost 13 times | 10 of 10, lost 4 times |
+| The rest | | the same |
+
+- The pointed corner (`f_sharp`) with the idealised robot goes wrong now and then in both versions (before 29 of 30, now 27 of 30 finish). None of the new rules acted in those runs. With the robot that slides: before 24 of 25, now 28 of 28.
+- `f_octa90c`, an invented field (octagon, then the corner to the other side), still goes wrong often in both versions.
+- `f_silver` can't finish, it has no exit.
+- A first form of the last fix made curves worse (line lost in 2 of 22 runs). It is limited to right after a bend now: 20 of 20.
+- New field `f_halfdead`: a half square, then a dead end 17 cm behind it, as in the run of 21:55.
+
+**Not run on the real robot yet.** Way back: `tests/line/real-robot/way-back-2026-12-31` holds `line.py`, `linevision.py` and `simfield.py` from before.
+
+**Test on the robot:** octagon with the 90 degree corner, half squares, green squares, one long run. Turn after crossing needs a few green turns to settle again, because the measured way is longer now.
+
+**Seen, not changed**
+- It dithers 2 to 3 s at a T without green at the end of the dashed line (doesn't happen in the competition).
+- It stands about 2 s before a turn at a dead end.
+- After it was off the mat, it once took the right line for the one it came along (run 00:42).

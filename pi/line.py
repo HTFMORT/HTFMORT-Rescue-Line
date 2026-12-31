@@ -191,6 +191,8 @@ class LineRunner:
         self.enc_f, self.enc_cal = 0.0, [0.0, 0.0, 0.0]       # 0: length of a count not checked yet (_enc_scale)
         self.enc_w, self.enc_bad = [0, 0], [False, False]     # counts on straight pieces; loses counts (loose contact)
         self.enc_k = 1.0              # real way / way by the encoders, from the floor pictures
+        self.bend_at = (-1e9, 0)                              # where the last planned bend was turned, and how far
+        self.fm_enc = (0, 0.0)        # way by the encoders when the reference picture was taken
         self.enc_q = 1.0              # speed by the encoder / by the motor power, of a track
         self.enc_gy, self.enc_alt = 1.0, 0.0          # one encoder: share of the gyro in the other track's way; what the motor power says more
         self.enc_half = {}            # half track width that fits the turns on the spot: {1: right turns, -1: left turns}
@@ -477,6 +479,8 @@ class LineRunner:
         self.enc_sum = self.enc_pos = self.enc_v = 0.0        # way: counted, reckoned for right now; speed
         self.enc_mod = [0.0, 0.0]                             # way of each track by its motor power
         self.enc_h, self.enc_try = [], [0.0, 0.0, 0.0]
+        self.enc_go = False                                   # counting since then? Before that it stands
+        self.enc_no = getattr(self, "enc_no", 0) + 1
 
     def _encoders(self, now, dt):
         """Way of the robot's middle since the last call (mm) from the two track encoders, or None while they don't
@@ -496,6 +500,8 @@ class LineRunner:
             if abs(self._act[i]) >= 0.5:
                 self.enc_sg[i] = 1 if self._act[i] > 0 else -1
         ds = sum(m) / 2 * self.enc_q
+        if self.enc_ok and not self.enc_go:
+            ds = 0.0                                          # still standing: it takes 0.2 to 0.5 s until the tracks roll
         self.enc_pos += ds
         self.enc_h.append((now, self.enc_pos, self.enc_mod[0], self.enc_mod[1], self.want))
         del self.enc_h[:-40]
@@ -510,6 +516,7 @@ class LineRunner:
             d = [((a - b + 32768) & 0xFFFF) - 32768 for a, b in zip(raw, self.enc)]
             dt = (ms - self.enc[2]) / 1000
             if any(d) or dt > 0.16:                           # (the STM32 may send faster than it reads them)
+                self.enc_go = self.enc_go or max(map(abs, d)) >= 8
                 self.enc = raw + (ms,)
                 t = now - float(self.c["enc_lag_s"])          # when these numbers were true
                 at = next((h for h in reversed(self.enc_h) if h[0] <= t), self.enc_h[0])
@@ -685,6 +692,11 @@ class LineRunner:
             far = d is not None and abs(d - guess * self.slip_s) > (14 if self.enc_ok else 5) + 0.35 * abs(guess)
             if d is not None and (far and not self.fm.sure or guess < 1 and abs(rot) > 1):
                 d = None                                      # far from what's expected: only when the floor shows it clearly
+            if d is not None and far and self.enc_ok:
+                g = self.enc_sum - self.fm_enc[1] if self.fm_enc[0] == self.enc_no else None
+                if g is None or abs(d - g) <= 14 + 0.35 * abs(g):
+                    d = None                                  # only reckoned ahead between two readings: the encoders put that
+                    #                                           right themselves (Dec 30, 2026: both did it, 2 to 5 cm too much)
             if d is not None and self.enc_ok and not far:
                 # the encoders are right: from the pictures only how many mm a count is, on straight pieces
                 self.fm_t = time.time()
@@ -692,7 +704,9 @@ class LineRunner:
                 if self.fm.sure and guess >= 15 and abs(alt) > 3:
                     self.enc_gy = max(0.0, min(1.0, self.enc_gy - 0.08 * max(-1.0, min(1.0, (d - guess) / alt))))
                 elif self.fm.sure and guess >= 15 and abs(rot) < 2:       # one picture alone is 20 % off: small steps
-                    self.enc_k = max(0.6, min(1.6, self.enc_k * (1 + max(-0.005, min(0.005, 0.05 * (d / guess - 1))))))
+                    # (never far: on Dec 30, 2026 it crept from 1.02 to 0.80 in one evening, while the same piece of the
+                    # mat still gave the same number of counts. The pictures see too little way under the LED light)
+                    self.enc_k = max(0.97, min(1.03, self.enc_k * (1 + max(-0.005, min(0.005, 0.05 * (d / guess - 1))))))
             elif d is not None:
                 fix = max(-40.0, min(40.0, tr0 + d - now))
                 if self.enc_ok and abs(guess) < 2:
@@ -722,6 +736,7 @@ class LineRunner:
         self.fm.key = (f[1], f[2])
         self.fm_last = obs["t"]
         self.fm_ref = (t, h, r[1], r[2], self._travel_at(obs["t"]), r[3])
+        self.fm_enc = (self.enc_no, self.enc_sum)
 
     def _travel_at(self, t):
         """Travel (mm) at time t: things seen in a picture are where they were when it was taken."""
@@ -775,7 +790,11 @@ class LineRunner:
                 b = math.degrees(math.atan2(new[0][0] - x1, new[0][1] - y1))
                 # (how far beside it, against the side it left on: print beside the track, "Checkpoint")
                 beside = ((new[0][0] - x1) * math.cos(math.radians(a)) - (new[0][1] - y1) * math.sin(math.radians(a))) * self.mem_side
-                if ds[-1] > 130 or beside < -35 or not -25 <= wrap(b - a) * (self.mem_side or 1) <= (75 if self.mem_side else 25) or obs.get("solid", 1) < 0.5:
+                # a line that goes off to the other side than the one it was on: only when it starts right there (the
+                # dashed line beside the last corner of the octagon, Dec 30, 2026, 22:31). Only right after a planned bend
+                # to the same side: elsewhere it is mostly the line itself (a curve the other way)
+                other = self._after_bend(self.mem_side) and obs.get("leaves") == {-1: "right", 1: "left"}.get(self.mem_side)
+                if ds[-1] > 130 or beside < (-10 if other else -35) or not -25 <= wrap(b - a) * (self.mem_side or 1) <= (75 if self.mem_side else 25) or obs.get("solid", 1) < 0.5:
                     return False
                 old = list(self.mem)
         if old is None:
@@ -2149,6 +2168,16 @@ class LineRunner:
                 "out": r["bends"][k]["out_len"],
                 "tr": self._travel_at(obs["t"])}             # where the robot was when the picture was taken
 
+    def _half_square(self, obs, leg, left):
+        """The corner it drives up to is the first bend of a half square or zigzag: right behind it the line bends back
+        the other way and goes on as before (seen best from close by, also with green squares farther on)."""
+        B = (obs.get("route") or {}).get("bends") or []
+        for b, nb in zip(B[:-1], B[1:]):
+            if b["deg"] * leg["deg"] > 0 and abs(b["y"] - left) < 60:
+                return b["y"] - obs["y_near"] > 30 and b["cont"] is False and not b.get("branch") and nb["cont"] is False and \
+                    b["out_len"] < 100 and b["deg"] * nb["deg"] < 0 and abs(nb["deg"]) >= 40 and abs(b["deg"] + nb["deg"]) <= 25
+        return False
+
     def _bend_ahead(self, obs):
         """Standing on a straight piece, pointing along it: the line in view comes from the side at an angle, so it
         bends where the two meet, in front of the picture. {"dist", "deg"} or None."""
@@ -2176,12 +2205,22 @@ class LineRunner:
         self.line_yaw = head
         start = plan["tr"]
         dist = legs[0]["dist"] + float(c["cross_offset_mm"])
+        wig = sq = 0
         while self.travel - start < dist - self._v() * float(c.get("coast_s", 0.08)):
             obs = await self._obs()
             self._odo()
             self._learn_speed(obs)
             if self._obstacle_check(obs):
                 await self._obstacle(obs)
+                return
+            left = dist - float(c["cross_offset_mm"]) - (self._travel_at(obs["t"]) - start)
+            wig += len(legs) == 1 and self._half_square(obs, legs[0], left)
+            # green squares at the corner itself: it is a crossing, they decide
+            sq += any(abs(m["cross_y"] - left) < 60 for m in self._squares(obs))
+            if wig >= 2 or sq >= 2:
+                self._tr("corner_plan", msg="not a corner: green squares there" if sq >= 2 else "not a corner: a half square, steering through it")
+                self.stem_on, self.line_yaw = False, None
+                self.state, self.msg = "follow", ""
                 return
             if self._stuck_still(obs):
                 await self._unstall()
@@ -2247,6 +2286,7 @@ class LineRunner:
                 head = wrap(head + deg * self.yaw_sign)       # the new line's heading
                 deg = round(wrap(head - y) * self.yaw_sign, 1)  # turn to it from where the robot points now
             await self._turn(deg)
+            self.bend_at = (self.travel, deg)
             if plan.get("gentle") and i < 3 and head is not None:
                 # does the line in view bend off again in the part right in front that the camera can't see?
                 nb = self._bend_ahead(await self._look(2))
@@ -2370,6 +2410,11 @@ class LineRunner:
             await self._drive_hold(spd, hold)
         await self._search()
 
+    def _after_bend(self, side):
+        """Right after a planned bend of about 45 deg to that side (octagon)."""
+        t, d = self.bend_at
+        return 30 <= d * (side or 0) <= 65 and 0 <= self.travel - t < 200
+
     async def _corner(self, side, skip=0):
         """The line went out of view while turning (sharp bend): keep turning that way. skip = degrees to
         turn before believing anything: what is in view now isn't the line."""
@@ -2379,6 +2424,7 @@ class LineRunner:
         y0 = self._yaw()
         t0 = time.time()
         p = self._shaped(c["pivot_pct"])
+        after = self._after_bend(side)
         self._mem_reset()
         seen = None                                            # heading at which a clear line was in view before the turn
         far, sides = None, 1                                   # heading at which only a piece of line farther off was in view
@@ -2421,7 +2467,12 @@ class LineRunner:
                 self.state, self.msg = "follow", ""
                 return
             if fresh and self._found(obs) and (x is None or x * side >= lim):
-                if obs.get("entry") or y is None or y0 is None or obs["near"]["y"] < obs["y_near"] + 60:
+                # right after a planned bend to the same side (an octagon with a 90 deg corner behind it) the line comes in
+                # 58 to 79 mm out on that side, every time in the runs of Dec 29 to 31; twice it took the dashed line
+                # behind it instead, which lay at -18 and -20 mm
+                away = bool(after and sides == 1 and x is not None and x * side < 40 and y is not None and y0 is not None and
+                            abs(wrap(y - y0)) < 75)
+                if not away and (obs.get("entry") or y is None or y0 is None or obs["near"]["y"] < obs["y_near"] + 60):
                     await self._stop()
                     self.state, self.msg = "follow", ""
                     return
@@ -2430,7 +2481,8 @@ class LineRunner:
                 # if there is nothing better on either side
                 if far is None:
                     far = y
-                    self._tr("corner", msg=f"that line begins only {obs['near']['y']:.0f} mm ahead: another one, turning on")
+                    self._tr("corner", msg="that line lies straight ahead right after a bend: another one, turning on" if away else
+                             f"that line begins only {obs['near']['y']:.0f} mm ahead: another one, turning on")
             if far is not None and seen is None and y is not None and wrap(y - y0) * side * self.yaw_sign > 105:
                 if sides == 1:
                     sides, side, skip = 3, -side, 0

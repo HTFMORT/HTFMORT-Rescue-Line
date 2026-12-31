@@ -423,7 +423,7 @@ class LineVision:
                                "len": float(stats[near, cv2.CC_STAT_AREA] * s * s / 15.0),
                                "pts": list(zip(X[m][::k].tolist(), Y[m][::k].tolist()))}
         # ---- green squares
-        obs["markers"] = self._markers(g, green, black, lab, obs)
+        obs["markers"] = self._markers(g, green, black, lab, obs, best if obs["entry"] else 0)
         self._side_from_stem(obs)
         # ---- red goal strip
         obs["red"] = self._strip(g, red, valid, fnum(c, "red_min_w_mm"), obs.get("path") if obs.get("entry") else None)
@@ -835,6 +835,14 @@ class LineVision:
         route["bends"] = bends
 
     @staticmethod
+    def _line_x(obs, y):
+        """Where the line the robot is on would be at y mm ahead (past its end: straight on)."""
+        st, p = obs.get("stem"), obs.get("path")
+        if st:
+            return st["a"] + st["b"] * y
+        return min(p, key=lambda q: abs(q[1] - y))[0] if p else obs.get("entry_x") or 0.0
+
+    @staticmethod
     def _side_from_stem(obs):
         """Which side of the line a green square is on, from the straight piece of line the robot
         is on (carried on up through the crossing). A square sits in the corner between that line
@@ -851,7 +859,9 @@ class LineVision:
                 m["line_x"] = round(lx, 1)
 
     # ------------------------------------------------------------------ green
-    def _markers(self, g, green, black, lab, obs):
+    def _markers(self, g, green, black, lab, obs, on=0):
+        """on = label of the line the robot is on (0: none under it). A square belongs to that line; one beside another
+        piece of black far from it is something else (a green thread in the carpet, Dec 30, 2026: it turned off the mat)."""
         s = g.s
         n, mlab, stats, cents = cv2.connectedComponentsWithStats(green.astype(np.uint8), connectivity=8)
         out = []
@@ -898,6 +908,10 @@ class LineVision:
                     line_x = float(near.mean())
             if line_x is None:
                 continue
+            if on:
+                around = lab[max(0, y0 - k):min(g.H, y0 + bh + k), max(0, x0 - k):min(g.W, x0 + bw + k)]
+                if not (around == on).any() and abs(cx - self._line_x(obs, cy)) > 100:
+                    continue
             pos = "before" if ahead >= 0.25 and ahead >= behind else ("after" if behind >= 0.25 else "?")
             cross_y = None
             if pos == "before":

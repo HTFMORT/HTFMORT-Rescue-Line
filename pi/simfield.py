@@ -271,6 +271,15 @@ def _course(name):
         c.red(0, -650, 0)
         c.route = [[(0, 0), (0, 450), (0, -650)]]
         return c
+    if name == "f_halfdead":    # his mat, run of Dec 30, 21:55: a half square, and 17 cm behind it a dead end (it took the first for a corner)
+        c = Course(-800, -900, 800, 1000)
+        c.line([(0, -800), (0, 380), (-45, 400), (-45, 580)])
+        c.line([(-450, 580), (250, 580)], route=False)
+        c.marker(-45, 580, -1, -1)
+        c.marker(-45, 580, 1, -1)
+        c.red(0, -650, 0)
+        c.route = [[(0, 0), (0, 380), (-45, 400), (-45, 580), (0, 380), (0, -650)]]
+        return c
     if name == "f_gap":
         c = Course(-600, -300, 600, 1400)
         c.line([(0, -150), (0, 450)])
@@ -334,7 +343,7 @@ def _course(name):
     raise KeyError(name)
 
 
-COURSES = ["f_octagon", "f_octa90", "f_octa90b", "f_octa90c", "f_mat", "f_edge", "f_curves", "f_corners", "f_zigzag", "f_half", "f_sharp", "f_corner_diag", "f_cross_L", "f_cross_R", "f_side2_L", "f_side2_R", "f_T_L", "f_T_R", "f_T_red", "f_X_red", "f_greens", "f_near2", "f_loop", "f_cross_S", "f_dead", "f_gap", "f_obst", "f_obst_white", "f_obst_wide", "f_wall", "f_aside",
+COURSES = ["f_octagon", "f_octa90", "f_octa90b", "f_octa90c", "f_mat", "f_edge", "f_curves", "f_corners", "f_zigzag", "f_half", "f_sharp", "f_corner_diag", "f_cross_L", "f_cross_R", "f_side2_L", "f_side2_R", "f_T_L", "f_T_R", "f_T_red", "f_X_red", "f_greens", "f_near2", "f_loop", "f_cross_S", "f_dead", "f_halfdead", "f_gap", "f_obst", "f_obst_white", "f_obst_wide", "f_wall", "f_aside",
            "f_silver", "f_exit", "f_tour"]
 
 
