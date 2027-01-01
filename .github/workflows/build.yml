@@ -1,9 +1,10 @@
 name: Build
 
+# Starts only by hand: Actions > Build > Run workflow.
+# The same two checks run on the laptop before every push.
+# To let it run by itself again, add "push:" and "pull_request:" under "on:".
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
