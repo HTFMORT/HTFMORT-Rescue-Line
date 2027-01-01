@@ -1,6 +1,6 @@
 # HTFMORT repository
 
-Public copy of Mohamed Fouda's RoboCup Junior Rescue Line robot. The working originals are in his robot folder on the laptop; this repository is updated from there, never the other way round. It stays **private** until Mohamed himself makes it public.
+Public copy of Mohamed Fouda's RoboCup Junior Rescue Line robot. The working originals are in his robot folder on the laptop; this repository is updated from there, never the other way round. It is **public since January 1, 2027**: everybody sees a push at once, so the checks come before it.
 
 ## When
 After every finished job that changed the program, a printed part or a note. One job = one commit. If nothing changed, no commit.
