@@ -34,7 +34,7 @@ I'm Mohamed Fouda, and this repository holds the whole robot: the circuit board 
   </tr>
 </table>
 
-**Watch it:** six short films play in the [gallery](media/README.md). Two longer ones to download: [the whole story](https://github.com/HTFMORT/HTFMORT-Rescue-Line/raw/main/media/videos/0_the_whole_story.mp4) (1:53) and [the assembly in 3D](https://github.com/HTFMORT/HTFMORT-Rescue-Line/raw/main/media/videos/7_assembly_film.mp4) (1:56).
+**Watch it:** six short films are in the [gallery](media/README.md). Two longer ones to download: [the whole story](https://github.com/HTFMORT/HTFMORT-Rescue-Line/raw/main/media/videos/0_the_whole_story.mp4) (1:53) and [the assembly in 3D](https://github.com/HTFMORT/HTFMORT-Rescue-Line/raw/main/media/videos/7_assembly_film.mp4) (1:56).
 
 ## What it can do
 

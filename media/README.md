@@ -4,15 +4,15 @@ More on [TikTok](https://www.tiktok.com/@htfmort.robot) and [Instagram](https://
 
 ## Videos
 
-Sound effects only, no music.
+Sound effects only, no music. Press a picture to download the film.
 
 The films and moving pictures were made before December 27, 2026: the 3D robot in them still has the older camera mount, and white claws in some scenes. The still pictures show the robot of December 30.
 
 <table>
   <tr>
-    <td width="33%"><video src="https://github.com/user-attachments/assets/d7da7a49-872b-459d-8dc4-ece43bd05e3e" controls></video></td>
-    <td width="33%"><video src="https://github.com/user-attachments/assets/818e4e14-500b-4ff8-bf7c-0fd174b3fd09" controls></video></td>
-    <td width="33%"><video src="https://github.com/user-attachments/assets/2ffe4c30-2d07-40b3-88d3-ec7183d51863" controls></video></td>
+    <td width="33%"><a href="https://github.com/HTFMORT/HTFMORT-Rescue-Line/raw/main/media/videos/1_rescue.mp4"><img src="images/film_1_rescue.jpg" alt="Film: Rescue"></a></td>
+    <td width="33%"><a href="https://github.com/HTFMORT/HTFMORT-Rescue-Line/raw/main/media/videos/2_brain_in_a_box.mp4"><img src="images/film_2_brain_in_a_box.jpg" alt="Film: My brain came in a box"></a></td>
+    <td width="33%"><a href="https://github.com/HTFMORT/HTFMORT-Rescue-Line/raw/main/media/videos/3_built_in_3d.mp4"><img src="images/film_3_built_in_3d.jpg" alt="Film: Built in 3D"></a></td>
   </tr>
   <tr>
     <td align="center">Rescue (0:17)</td>
@@ -20,9 +20,9 @@ The films and moving pictures were made before December 27, 2026: the 3D robot i
     <td align="center">Built in 3D (0:31)</td>
   </tr>
   <tr>
-    <td width="33%"><video src="https://github.com/user-attachments/assets/6ca51e4f-439c-407b-be8d-b69c684cab2d" controls></video></td>
-    <td width="33%"><video src="https://github.com/user-attachments/assets/257c9602-f9ff-4f5a-8725-fbc474278798" controls></video></td>
-    <td width="33%"><video src="https://github.com/user-attachments/assets/cacda832-1cf5-4be7-876d-7bf8ad6903a8" controls></video></td>
+    <td width="33%"><a href="https://github.com/HTFMORT/HTFMORT-Rescue-Line/raw/main/media/videos/4_out_of_the_dark.mp4"><img src="images/film_4_out_of_the_dark.jpg" alt="Film: Out of the dark"></a></td>
+    <td width="33%"><a href="https://github.com/HTFMORT/HTFMORT-Rescue-Line/raw/main/media/videos/5_what_it_sees.mp4"><img src="images/film_5_what_it_sees.jpg" alt="Film: What it sees"></a></td>
+    <td width="33%"><a href="https://github.com/HTFMORT/HTFMORT-Rescue-Line/raw/main/media/videos/6_dont_poke_its_eye.mp4"><img src="images/film_6_dont_poke_its_eye.jpg" alt="Film: Don't poke its eye"></a></td>
   </tr>
   <tr>
     <td align="center">Out of the dark (0:12)</td>
@@ -31,7 +31,7 @@ The films and moving pictures were made before December 27, 2026: the 3D robot i
   </tr>
 </table>
 
-The two long films are too big for a player here. The links download them:
+Two longer films to download:
 
 - [The whole story, upright](https://github.com/HTFMORT/HTFMORT-Rescue-Line/raw/main/media/videos/0_the_whole_story.mp4) (1:53, 20 MB)
 - [Assembly in 3D, wide](https://github.com/HTFMORT/HTFMORT-Rescue-Line/raw/main/media/videos/7_assembly_film.mp4) (1:56, 15 MB)
